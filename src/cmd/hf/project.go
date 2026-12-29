@@ -280,9 +280,20 @@ func makeModule(args []string) error {
 	if len(args) < 2 || len(args) > 3 {
 		return errors.New(usage)
 	}
-	name := args[1]
-	if !validName.MatchString(name) || token.Lookup(name).IsKeyword() || name == "main" || name == "internal" || name == "vendor" || name == "testdata" || name == "serve" {
+	kind, name := args[0], args[1]
+	// A command path is one quoted argument so the optional DIR remains
+	// unambiguous. Validate each word before deriving its Go package name.
+	words := []string{name}
+	if kind == "command" {
+		words = strings.Split(name, " ")
+	}
+	if token.Lookup(name).IsKeyword() || name == "main" || name == "internal" || name == "vendor" || name == "testdata" || words[0] == "serve" {
 		return fmt.Errorf("invalid module name %q", name)
+	}
+	for _, word := range words {
+		if !validName.MatchString(word) {
+			return fmt.Errorf("invalid module name %q", name)
+		}
 	}
 	dir := "."
 	if len(args) == 3 {
@@ -294,13 +305,13 @@ func makeModule(args []string) error {
 		return fmt.Errorf("expected a modules directory in %s", root)
 	}
 	var tmpl, note string
-	kind, pkg := args[0], name
+	pkg := name
 	switch kind {
 	case "service":
 		if strings.Contains(name, "__") || strings.HasSuffix(name, "_") {
 			return fmt.Errorf("service %q requires a snake_case configuration key", name)
 		}
-		pkg, tmpl, note = "service_"+name, serviceTemplate, "POST /services/"+name+", RPC /"+name+"/run, service:"+name+" TEXT, job:"+name+" ID TEXT"
+		pkg, tmpl, note = "service_"+name, serviceTemplate, "POST /services/"+name+", RPC /"+name+"/run, service "+name+" TEXT, job "+name+" ID TEXT"
 	case "component":
 		if strings.Contains(name, "__") || strings.HasSuffix(name, "_") {
 			plan, err := compiler.Generate(root, true)
@@ -311,19 +322,20 @@ func makeModule(args []string) error {
 				return fmt.Errorf("component %q requires a snake_case configuration key", name)
 			}
 		}
-		pkg, tmpl, note = "component_"+name, componentTemplate, "GET /components/"+name+"/{value}, component:"+name+" VALUE"
+		pkg, tmpl, note = "component_"+name, componentTemplate, "GET /components/"+name+"/{value}, component "+name+" VALUE"
 	case "module":
 		tmpl, note = moduleTemplate, fmt.Sprintf("GET /%s, command %s", name, name)
 	case "api":
 		tmpl, note = apiTemplate, fmt.Sprintf("/%s/v1, set HF_API_READER and HF_API_WRITER to enable access", name)
 	case "rpc":
-		pkg, tmpl, note = kind+"_"+name, rpcTemplate, "/"+name+"/echo, rpc:"+name+" ENDPOINT TEXT"
+		pkg, tmpl, note = kind+"_"+name, rpcTemplate, "/"+name+"/echo, rpc "+name+" ENDPOINT TEXT"
 	case "job":
-		pkg, tmpl, note = kind+"_"+name, jobTemplate, "job:"+name+" ID TEXT"
+		pkg, tmpl, note = kind+"_"+name, jobTemplate, "job "+name+" ID TEXT"
 	case "consumer":
-		pkg, tmpl, note = kind+"_"+name, consumerTemplate, "consume:"+name+" MESSAGE"
+		pkg, tmpl, note = kind+"_"+name, consumerTemplate, "consume "+name+" MESSAGE"
 	case "command":
-		pkg, tmpl, note = kind+"_"+name, commandTemplate, name+" TEXT"
+		pkg = kind + "_" + strings.Join(words, "_")
+		tmpl, note = strings.ReplaceAll(commandTemplate, "{{package}}", pkg), name+" TEXT"
 	case "middleware":
 		pkg, tmpl, note = kind+"_"+name, middlewareTemplate, "attach Wrap to a web.Route"
 	case "listener":

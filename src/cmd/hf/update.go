@@ -244,18 +244,15 @@ func (p updateProgress) verifyHF(ctx context.Context, path, target string) (stri
 	return fields[1], nil
 }
 
-func update(args []string) error {
-	if len(args) == 1 && args[0] == "--help" {
-		fmt.Println(updateUsage)
-		fmt.Println(`Update the current hf executable without changing application dependencies.
+const updateHelp = `Update the current hf executable without changing application dependencies.
 --check       Resolve and display the target without installing it.
 --json        Print the check result as JSON.
 --force       Reinstall even if the target version is already installed.
 --channel     Follow main or stable. Local and preview builds require an explicit target.
 --version     Install an exact Go module version, including an older version.
---rollback    Swap hf with the local .hf.previous backup without using Go or the network.`)
-		return nil
-	}
+--rollback    Swap hf with the local .hf.previous backup without using Go or the network.`
+
+func update(args []string) error {
 	opts, err := parseUpdate(args)
 	if err != nil {
 		return err

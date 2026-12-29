@@ -76,13 +76,13 @@ func (c *Consumer) worker(parked func(string)) (*queue.Worker, error) {
 	})
 }
 
-//hyperf:command consume:{{name}}
+//hyperf:command consume {{name}}
 //hf:summary Handle one JSON queue message of up to 64 KiB.
-//hf:usage consume:{{name}} MESSAGE
-//hf:example consume:{{name}} "$(cat message.json)"
+//hf:usage consume {{name}} MESSAGE
+//hf:example consume {{name}} "$(cat message.json)"
 func Consume(ctx context.Context, args []string, c *Consumer) (string, error) {
 	if len(args) != 1 || len(args[0]) > 64<<10 {
-		return "", errors.New("usage: consume:{{name}} MESSAGE (up to 64 KiB)")
+		return "", errors.New("usage: consume {{name}} MESSAGE (up to 64 KiB)")
 	}
 	m, err := queue.Decode([]byte(args[0]))
 	if err != nil {

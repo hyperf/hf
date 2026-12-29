@@ -15,9 +15,12 @@ hf doctor .
 go test -mod=readonly ./...
 CGO_ENABLED=0 hf build .
 (cd dist && sha256sum -c SHA256SUMS)
-./dist/app --help --json
-./dist/app describe:routes --json
+./dist/app --version --json
+./dist/app list --json
+./dist/app describe routes --method GET --path /readyz --json
 ~~~
+
+在发布流水线里，可为 `hf build` 设置 `HF_APP_VERSION` 和 `HF_APP_COMMIT`，把实际应用版本和提交号写入部署包。未设置的值显示为 `unknown`。构建后修改环境变量不会改变包内的版本信息。
 
 成功后会得到 `dist/app` 和 `dist/SHA256SUMS`，校验输出 `app: OK`。构建过程检查装配文件并以只读模块模式编译，不启动应用。若项目依赖 CGO，请选择带有目标动态库的运行环境并调整构建参数。
 
@@ -27,9 +30,11 @@ CGO_ENABLED=0 hf build .
 
 ## 区分离线查询和部署预检
 
-`./dist/app --help --json` 列出当前二进制包含的命令。内置 `describe:routes --json` 只列编译时声明的 HTTP 方法和路径。最小项目能看到 `GET /healthz` 和 `GET /readyz`。两项内置查询都在 `main` 前返回，不能据此判断配置或依赖是否可用。业务若自行注册了 `describe:routes`，则按该命令的实现执行。
+[内置查询](../quick-start/cli.md#部署环境的只读查询)能在没有源码、配置和 Go 工具链的环境中运行。上例依次核对构建版本、命令清单和就绪探针的路由声明。最后一条只返回 `GET /readyz` 的方法和路径。去掉两个筛选条件还会看到 `GET /healthz`。
 
-`app:info` 和 `app:preflight` 会装配应用。前者输出应用名、环境和启用的功能。后者使用与 `/readyz` 相同的依赖检查，成功返回 0，失败返回非零，检查完直接退出，不监听 HTTP 端口。仅查看用法可运行 `./dist/app app:preflight --help`。
+内置查询在进入 `main` 前返回，不能据此判断配置或依赖是否可用。应用如果注册了同名业务命令，运行条件由业务决定。脚本可以用 `./dist/app --version --json` 和 `./dist/app --help --json` 直接查询构建版本和命令清单。
+
+`app info` 和 `app preflight` 会装配应用。前者输出应用名、环境和启用的功能。后者使用与 `/readyz` 相同的依赖检查，成功返回 0，失败返回非零，检查完直接退出，不监听 HTTP 端口。仅查看用法可运行 `./dist/app app preflight --help`。
 
 ## 使用生产配置
 
@@ -39,8 +44,8 @@ CGO_ENABLED=0 hf build .
 export HF_CONFIG_DIR="$PWD/config"
 export HF_ENV=production
 export HF_CFG__APP__NAME=portal
-./dist/app app:info
-./dist/app app:preflight
+./dist/app app info
+./dist/app app preflight
 ./dist/app serve 127.0.0.1:19503
 ~~~
 
@@ -51,7 +56,7 @@ curl -fsS http://127.0.0.1:19503/healthz
 curl -fsS http://127.0.0.1:19503/readyz
 ~~~
 
-`/healthz` 返回 `ok`，用于检查进程存活。`/readyz` 成功返回 `ready`，依赖未就绪时返回 503，用于控制流量分配。`HF_ENV=prod` 和 `HF_ENV=production` 选择不同的配置文件，只有后者支持模板的 `app:preflight` 命令。切换环境本身不会开启 TLS、身份认证或授权。
+`/healthz` 返回 `ok`，用于检查进程存活。`/readyz` 成功返回 `ready`，依赖未就绪时返回 503，用于控制流量分配。`HF_ENV=prod` 和 `HF_ENV=production` 选择不同的配置文件，只有后者支持模板的 `app preflight` 命令。切换环境本身不会开启 TLS、身份认证或授权。
 
 ## 带数据库和 Redis 的项目
 
@@ -72,13 +77,13 @@ export HF_SECRETS_DIR=/run/secrets/portal
 export HF_CFG__APP__NAME=portal
 export HF_CFG__REDIS__ADDR=redis.internal:6379
 export HF_CFG__REDIS__PREFIX=portal_prod
-./dist/app app:preflight
+./dist/app app preflight
 ~~~
 
 - `HF_SECRETS_DIR` 要用绝对路径。挂载文件名包含点号，例如 `/run/secrets/portal/database.dsn`。每个文件不超过 64 KiB，内容为非空单行 UTF-8，可带一个末尾换行。普通配置文件应为常规文件。
 - 密钥在 JSON 中保留空字符串占位。对应的 `HF_CFG__DATABASE__DSN` 和 `HF_CFG__REDIS__PASSWORD` 不能同时设置，即使值为空也会造成冲突。挂载与应用用户应使用合适的只读权限。
-- 首次使用示例商品目录时，由具备相应权限的独立进程执行 `./dist/app catalog:migrate`，再进行预检。日常启动与探针不会自动建表。需要管理业务表的版本时，在应用中[单独注册迁移命令](../data/migrations.md#注册迁移命令)。依赖检查通过只能确认相应读操作或连接成功，仍要验证业务写权限。
-- 在进程管理器中为不同角色单独配置命令。`serve` 处理 HTTP 和 RPC，`worker` 处理示例字符串任务，`jobs:run` 消费可重试的注册任务，`schedule` 运行定时调度。详见[异步队列](queue.md)和[定时任务](scheduler.md)。
+- 首次使用示例商品目录时，由具备相应权限的独立进程执行 `./dist/app catalog migrate`，再进行预检。日常启动与探针不会自动建表。需要管理业务表的版本时，在应用中[单独注册迁移命令](../data/migrations.md#注册迁移命令)。依赖检查通过只能确认相应读操作或连接成功，仍要验证业务写权限。
+- 在进程管理器中为不同角色单独配置命令。若使用参数数组，按词传入命令，例如 `["/app", "jobs", "run"]`。`serve` 处理 HTTP 和 RPC，`worker` 处理示例字符串任务，`jobs run` 消费可重试的注册任务，`schedule` 运行定时调度。详见[异步队列](queue.md)和[定时任务](scheduler.md)。
 
 ## 构建容器镜像
 

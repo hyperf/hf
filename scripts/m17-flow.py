@@ -39,9 +39,10 @@ def command(*args, failure=None, **overrides):
 
 
 @contextmanager
-def process(role):
+def process(*args):
+    role = " ".join(args)
     with (work / (role+".log")).open("wb") as log:
-        p = subprocess.Popen(["./app", role], cwd=deploy, env=env, stdout=subprocess.PIPE, stderr=log)
+        p = subprocess.Popen(["./app", *args], cwd=deploy, env=env, stdout=subprocess.PIPE, stderr=log)
         try:
             if role == "serve":
                 assert select.select([p.stdout], [], [], 10)[0], "listener timeout"
@@ -129,8 +130,8 @@ def legacy_result():
     return reply.get("value") == item["name"]
 
 
-assert command("catalog:migrate") == "catalog ready"
-assert command("service:greeting", "你好") == "command:verified:你好"
+assert command("catalog", "migrate") == "catalog ready"
+assert command("service", "greeting", "你好") == "command:verified:你好"
 with process("serve") as port:
     assert http_call("POST", "/services/greeting", {"text": "你好"}) == {"value": "http:verified:你好"}
     rpc = dict(jsonrpc="2.0", method="/greeting/run", params={"text": "你好"}, id="m17")
@@ -141,12 +142,12 @@ with process("serve") as port:
     print("one deployed service: command, HTTP and RPC use verified config; MySQL create and cached read passed")
 
     # Reject malformed envelopes before XADD and withhold private input from diagnostics.
-    command("jobs:publish", '{"private-marker":1}', failure="invalid message")
+    command("jobs", "publish", '{"private-marker":1}', failure="invalid message")
     assert redis("XLEN", stream) == 0
     projection = work / "jobs/results/greeting/job-test17.txt"
-    message = command("job:greeting", "test17", "你好")
+    message = command("job", "greeting", "test17", "你好")
     assert json.loads(message) == {"id": "test17", "name": "greeting", "payload": {"text": "你好"}}
-    assert command("jobs:publish", message) == "published"
+    assert command("jobs", "publish", message) == "published"
     assert redis("XLEN", stream) == 1
     # Model a consumer lost after XREADGROUP. Age this fixture entry instead
     # of sleeping for the 30-second reclaim threshold.
@@ -154,10 +155,10 @@ with process("serve") as port:
     entry = redis("XREADGROUP", "GROUP", group, "abandoned", "STREAMS", stream, ">")[0][1][0][0]
     assert redis("XPENDING", stream, group)[0] == 1
     assert redis("XCLAIM", stream, group, "abandoned", "0", entry, "IDLE", "31000", "JUSTID") == [entry]
-    with process("jobs:work"), process("worker"):
+    with process("jobs", "work"), process("worker"):
         eventually(acknowledged)
         print("Redis Streams: XAUTOCLAIM, job:verified projection, XPENDING 1 -> 0 after ACK")
-        assert command("jobs:publish", message) == "published"
+        assert command("jobs", "publish", message) == "published"
         replay_id = redis("XREVRANGE", stream, "+", "-", "COUNT", "1")[0][0]
         assert replay_id != entry
         eventually(replayed)
@@ -171,8 +172,8 @@ with process("serve") as port:
 # exits with a generic diagnostic, leaving the message available for repair.
 bad = {"id": "m17-bad", "name": "private-marker", "payload": {"text": "private-marker"}}
 other = {"HF_CFG__REDIS__PREFIX": prefix+"_bad"}
-assert command("jobs:publish", json.dumps(bad), **other) == "published"
-command("jobs:work", failure="job worker failed", **other)
+assert command("jobs", "publish", json.dumps(bad), **other) == "published"
+command("jobs", "work", failure="job worker failed", **other)
 assert redis("XPENDING", prefix+"_bad:registry|stream", group)[0] == 1
 assert redis("XPENDING", stream, group)[0] == 0
-print("unknown job left pending; errors redacted; SIGTERM exit 0 for serve, jobs:work and worker")
+print("unknown job left pending; errors redacted; SIGTERM exit 0 for serve, jobs work and worker")

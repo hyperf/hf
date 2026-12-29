@@ -62,15 +62,15 @@ export HF_TEST_NO_PROVIDER=1
 go mod verify
 [[ $(go list -m -f '{{.Version}}' "$module") == "$version" ]]
 [[ $(go list -m -f '{{.Version}}' example.org/addons) == v1.2.3 ]]
-HF_TEST_NO_PROVIDER=0 go run -mod=readonly . audit:limit | grep -Fx 5
+HF_TEST_NO_PROVIDER=0 go run -mod=readonly . audit limit | grep -Fx 5
 ../hf component publish example.org/addons/audit
 file=config/components/components.audit.json
 grep -Fq '"limit": 10' "$file"
 printf '{"limit":27}\n' > "$file"
 if ../hf component publish example.org/addons/audit; then exit 1; fi
 unset HF_TEST_NO_PROVIDER
-go run -mod=readonly . audit:limit | grep -Fx 27
-HF_CFG__COMPONENTS__AUDIT__LIMIT=31 go run -mod=readonly . audit:limit | grep -Fx 31
+go run -mod=readonly . audit limit | grep -Fx 27
+HF_CFG__COMPONENTS__AUDIT__LIMIT=31 go run -mod=readonly . audit limit | grep -Fx 31
 ../hf doctor .
 go test -mod=readonly -race -count=1 ./...
 ../hf component remove example.org/addons/audit

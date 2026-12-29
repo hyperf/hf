@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"reflect"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"syscall"
@@ -242,6 +243,7 @@ func (a *App) admission(next http.Handler) http.Handler {
 	})
 }
 
+// Call invokes a command by its full registered name and passes args verbatim.
 func (a *App) Call(ctx context.Context, name string, args ...string) (string, error) {
 	if !a.shutdown.ready() {
 		return "", errors.New("kernel: application closed or starting")
@@ -251,6 +253,31 @@ func (a *App) Call(ctx context.Context, name string, args ...string) (string, er
 		return "", fmt.Errorf("unknown command %q", name)
 	}
 	return f(ctx, args)
+}
+
+// ResolveCommand selects the longest registered name matching whole arguments.
+// A "--" immediately after the name separates it from its arguments. If no
+// command matches, Call will report the first argument as the unknown name.
+func ResolveCommand(commands map[string]Command, args []string) (string, []string) {
+	if len(args) == 0 {
+		return "", nil
+	}
+	name, used := args[0], 1
+	prefix := name + " "
+	for candidate := range commands {
+		if !strings.HasPrefix(candidate, prefix) {
+			continue
+		}
+		// Split only registered names. A quoted argument stays a single value.
+		words := strings.Split(candidate, " ")
+		if len(words) > used && len(words) <= len(args) && !slices.Contains(words, "--") && slices.Equal(words, args[:len(words)]) {
+			name, used = candidate, len(words)
+		}
+	}
+	if used < len(args) && args[used] == "--" {
+		used++
+	}
+	return name, args[used:]
 }
 
 // Run takes ownership of a freshly created App. The process is responsible
@@ -287,7 +314,8 @@ func RunContext(ctx context.Context, a *App, args []string, output io.Writer) (e
 		return err
 	}
 	if len(args) > 0 && args[0] != "serve" {
-		result, err := a.Call(ctx, args[0], args[1:]...)
+		name, rest := ResolveCommand(a.Commands, args)
+		result, err := a.Call(ctx, name, rest...)
 		if err == nil {
 			_, err = fmt.Fprintln(output, result)
 		}

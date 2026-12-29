@@ -27,7 +27,7 @@ type Line struct {
 	Quantity  int
 }
 
-//hyperf:command shipping:plan
+//hyperf:command shipping plan
 func Plan(_ context.Context, args []string) (string, error) {
 	if len(args) != 1 {
 		return "", errors.New("expected batch size")
@@ -66,7 +66,7 @@ func Plan(_ context.Context, args []string) (string, error) {
 ~~~sh
 hf generate .
 hf check .
-go run . shipping:plan 3
+go run . shipping plan 3
 ~~~
 
 输出 `west=A,C east=B,A batches=2 last-A=5`。数量为零的 `X` 被过滤，剩下四条按原始顺序分成三条和一条两个批次。`A` 有两条明细，按仓库分组时两条都保留，按商品编号建立索引时只保留最后一条。
@@ -88,7 +88,7 @@ go run . shipping:plan 3
 ## 空输入、键类型和错误
 
 - 输入为 `nil` 或空切片时，列表操作返回非 `nil` 的空切片，`KeyBy` 返回空映射。对结果做 JSON 编码，分别得到 `[]` 和 `{}`。
-- `Chunk` 的 `size` 小于或等于零时返回空切片。示例先检查命令参数，因此 `go run . shipping:plan 0` 会报告 `expected a positive batch size`，避免用户误认为没有数据。
+- `Chunk` 的 `size` 小于或等于零时返回空切片。示例先检查命令参数，因此 `go run . shipping plan 0` 会报告 `expected a positive batch size`，避免用户误认为没有数据。
 - `GroupBy` 和 `KeyBy` 使用 Go 的映射键相等规则，不会转换数字字符串和布尔值。键类型必须可比较。若使用 `any` 作为键，确保动态值也可比较。以切片或映射作为动态键会触发 panic。
 - 回调没有错误返回通道。数据转换有可能失败时，可以先做[数据校验](validation.md)，或用显式循环逐项处理错误。不要在回调中修改输入。
 

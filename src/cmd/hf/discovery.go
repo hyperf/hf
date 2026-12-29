@@ -192,43 +192,50 @@ func listApplication(w io.Writer, args []string) error {
 	if err != nil {
 		return err
 	}
-	if asJSON {
-		return json.NewEncoder(w).Encode(struct {
-			Commands []compiler.CommandHelp `json:"commands"`
-		}{help.Commands})
-	}
-	for _, c := range help.Commands {
-		line := c.Usage
-		if c.Summary != "" {
-			line = fmt.Sprintf("%-24s  %s", line, c.Summary)
-		}
-		if _, err := fmt.Fprintln(w, line); err != nil {
-			return err
-		}
-	}
-	return nil
+	return help.list(w, asJSON)
 }
 
-func helpApplication(w io.Writer, name string, args []string) error {
-	help, err := discoverApplication(args, appHelpUsage)
+func helpApplication(w io.Writer, args []string) error {
+	var directory []string
+	var words []string
+	for i := 0; i < len(args); i++ {
+		if args[i] == "--dir" && directory == nil && i+1 < len(args) {
+			i++
+			directory = args[i : i+1]
+			continue
+		}
+		if strings.TrimSpace(args[i]) == "" || strings.HasPrefix(args[i], "-") {
+			return errors.New("usage: " + appHelpUsage)
+		}
+		words = append(words, args[i])
+	}
+	if len(words) == 0 {
+		return errors.New("usage: " + appHelpUsage)
+	}
+	// Keep the positional directory form for existing callers. An explicit
+	// --dir removes any ambiguity with the last word of a command.
+	if directory == nil && len(words) > 1 {
+		last := words[len(words)-1]
+		if info, err := os.Stat(last); err == nil && info.IsDir() {
+			// In "app info", a local directory named info must not hide
+			// the command. Only fall back to DIR if no full name matches.
+			if !strings.ContainsAny(last, "/\\") && last != "." && last != ".." {
+				if local, err := discoverApplication(nil, appHelpUsage); err == nil {
+					name := strings.Join(words, " ")
+					for _, c := range local.Commands {
+						if c.Name == name || strings.HasPrefix(c.Name, name+" ") {
+							return local.help(w, "app", name)
+						}
+					}
+				}
+			}
+			directory = []string{last}
+			words = words[:len(words)-1]
+		}
+	}
+	help, err := discoverApplication(directory, appHelpUsage)
 	if err != nil {
 		return err
 	}
-	for _, c := range help.Commands {
-		if c.Name != name {
-			continue
-		}
-		var text strings.Builder
-		if c.Summary != "" {
-			fmt.Fprintln(&text, c.Summary)
-			fmt.Fprintln(&text)
-		}
-		fmt.Fprintln(&text, "Usage: app", c.Usage)
-		if c.Example != "" {
-			fmt.Fprintln(&text, "Example: app", c.Example)
-		}
-		_, err = io.WriteString(w, text.String())
-		return err
-	}
-	return fmt.Errorf("unknown application command %q\nRun hf list --app to list application commands.", name)
+	return help.help(w, "app", strings.Join(words, " "))
 }

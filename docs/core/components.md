@@ -26,7 +26,7 @@ go test -mod=readonly ./...
 | `queue` | `*queue.Registry`、`*redisstream.Driver` | `queue.group=registry`、`queue.idle=30s`，使用共享 Redis 客户端 |
 | `sentry` | `*sentry.Integration` | `sentry.enabled=false`、`dsn`、`environment`、`release`、`capacity=256`、`logs=false`、`metrics=false`、`profile_labels=false` |
 
-`database` 使用 MySQL 驱动，不创建商品表和示例路由。需要商品示例时选 `orm`。`redis` 可以单独使用。队列消费组配置只影响 `jobs:publish` 和 `jobs:work` 使用的普通注册任务流。持久化重试队列与示例 worker 使用各自的流。
+`database` 使用 MySQL 驱动，不创建商品表和示例路由。需要商品示例时选 `orm`。`redis` 可以单独使用。队列消费组配置只影响 `jobs publish` 和 `jobs work` 使用的普通注册任务流。持久化重试队列与示例 worker 使用各自的流。
 
 ### 修改配置
 
@@ -40,8 +40,8 @@ Sentry 需要显式设置 `HF_CFG__SENTRY__ENABLED=true` 和项目公开 DSN，�
 
 ~~~sh
 hf make component welcome
-hf explain component:welcome
-go run . component:welcome 42
+hf explain 'component welcome'
+go run . component welcome 42
 ~~~
 
 命令返回 `welcome:42`。运行 `go run . serve 127.0.0.1:9501`，再从另一终端访问 `http://127.0.0.1:9501/components/welcome/42`，可以得到同样的正文。
@@ -107,7 +107,7 @@ hf doctor .
 
 ## 编写可安装的独立组件
 
-把组件放在独立 Go 模块的可导入包中。例如模块为 `example.org/addons`，包位于 `audit/audit.go`，完整包路径为 `example.org/addons/audit`。在模块中声明实际需要的依赖，公开配置提供器和服务构造函数。以下示例把配置挂载到 `components.audit`，运行 `go run . audit:limit` 可以查看生效的值。
+把组件放在独立 Go 模块的可导入包中。例如模块为 `example.org/addons`，包位于 `audit/audit.go`，完整包路径为 `example.org/addons/audit`。在模块中声明实际需要的依赖，公开配置提供器和服务构造函数。以下示例把配置挂载到 `components.audit`，运行 `go run . audit limit` 可以查看生效的值。
 
 ~~~go
 package audit
@@ -131,7 +131,7 @@ type Options struct {
     Limit int `config:"limit"`
 }
 
-//hyperf:command audit:limit
+//hyperf:command audit limit
 func Limit(_ context.Context, _ []string, opts *Options) (string, error) {
     return strconv.Itoa(opts.Limit), nil
 }

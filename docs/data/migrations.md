@@ -24,7 +24,9 @@ hf make migration 1 products id:uint64,category_id:uint64,title:string,deleted_a
 
 ## 注册迁移命令
 
-使用包含 `database.MigrationCommand` 的应用运行时。已有项目先按[安装说明](../quick-start/install.md)升级框架依赖或随附运行时。只更新 `hf` 工具不会更新项目依赖。
+**使用 `database.MigrationCommand` 的项目需同步升级运行时的 `database` 包。** 旧版数据库包无法识别 `migrate status` 和 `migrate rollback`，即使应用分发成功，也会报 `database: unknown migration command`。请先按[升级说明](../quick-start/install.md#升级和回退)更新框架依赖或随附运行时。仅更新 `hf` 工具不会替换数据库包。
+
+迁移已有命令时，同步修改 `//hyperf:command`、帮助注释、启动脚本和传给 `db.MigrationCommand` 的命令名。命令行按词传入，函数参数仍是一个完整字符串，例如 `"migrate status"`。保留原历史表名和迁移计划。
 
 在 `modules/app/schema.go` 中加入以下代码。应用显式绑定连接池、数据库方言、历史表和完整计划。版本 1 建表，版本 2 添加分类索引。根据需要选择三个命令，若不允许命令行回退，可省略 `RollbackProducts` 和它的声明。没有注册的项目不会出现这些命令。
 
@@ -63,11 +65,11 @@ func productMigration(ctx context.Context, pool *sql.DB, name string, args []str
     return db.MigrationCommand(ctx, database.MySQL, "products_history", productPlan(), name, args)
 }
 
-//hyperf:command migrate:status
+//hyperf:command migrate status
 //hf:summary Show applied and pending product migrations without writing.
-//hf:usage migrate:status
+//hf:usage migrate status
 func ProductMigrationStatus(ctx context.Context, args []string, pool *sql.DB) (string, error) {
-    return productMigration(ctx, pool, "migrate:status", args)
+    return productMigration(ctx, pool, "migrate status", args)
 }
 
 //hyperf:command migrate
@@ -77,11 +79,11 @@ func MigrateProducts(ctx context.Context, args []string, pool *sql.DB) (string, 
     return productMigration(ctx, pool, "migrate", args)
 }
 
-//hyperf:command migrate:rollback
+//hyperf:command migrate rollback
 //hf:summary Revert only the most recently applied product migration.
-//hf:usage migrate:rollback --confirm
+//hf:usage migrate rollback --confirm
 func RollbackProducts(ctx context.Context, args []string, pool *sql.DB) (string, error) {
-    return productMigration(ctx, pool, "migrate:rollback", args)
+    return productMigration(ctx, pool, "migrate rollback", args)
 }
 ~~~
 
@@ -90,8 +92,8 @@ func RollbackProducts(ctx context.Context, args []string, pool *sql.DB) (string,
 ~~~bash
 hf generate .
 hf build .
-./dist/app migrate:status --help
-./dist/app migrate:status
+./dist/app migrate status --help
+./dist/app migrate status
 ~~~
 
 帮助无需连接数据库。实际查询只读取历史表及其可见性，不建表，也不申请迁移写锁。首次使用空库时，历史表尚不存在，查询返回非零，提示 `migration history table not found or not visible`。若已有部署，请先核对数据库、表名和权限。连接或查询失败、历史脏标记和摘要不符也会返回非零，均不能按未执行处理。
@@ -100,7 +102,7 @@ hf build .
 
 ~~~bash
 ./dist/app migrate --confirm
-./dist/app migrate:status
+./dist/app migrate status
 ~~~
 
 首次升级会创建历史表、商品表和索引。成功时输出 `migrate complete`，状态查询依次显示 `1 applied` 和 `2 applied`。原计划再运行时跳过已完成的步骤。状态只反映查询时刻的历史记录。后续增加版本 3 时保留前两项，只在 `productPlan` 末尾追加。与手写版本并用时，自行确保生成文件的版本号也不重复。
@@ -110,8 +112,8 @@ hf build .
 回退前先核对目标数据库、备份和依赖该结构的应用版本。仅在演示库中试验以下命令。
 
 ~~~bash
-./dist/app migrate:rollback --confirm
-./dist/app migrate:status
+./dist/app migrate rollback --confirm
+./dist/app migrate status
 ~~~
 
 首次回退后显示 `1 applied` 和 `2 pending`。重新执行 `./dist/app migrate --confirm` 可恢复索引。遇到超时、断连或提交结果不确定时，先核实数据库状态，避免直接重试回退导致误撤上一版本。

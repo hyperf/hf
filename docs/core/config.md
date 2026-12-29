@@ -48,7 +48,7 @@ func (o *Options) Validate() error {
 	return nil
 }
 
-//hyperf:command mailer:info
+//hyperf:command mailer info
 func Info(_ context.Context, _ []string, o *Options) (string, error) {
 	return fmt.Sprintf("limit=%d retry=%s", o.Limit, o.Retry.Delay), nil
 }
@@ -60,8 +60,8 @@ func Info(_ context.Context, _ []string, o *Options) (string, error) {
 hf generate .
 hf check .
 hf explain 'options components.mailer'
-go run . mailer:info
-HF_CFG__COMPONENTS__MAILER__LIMIT=5 go run . mailer:info
+go run . mailer info
+HF_CFG__COMPONENTS__MAILER__LIMIT=5 go run . mailer info
 ~~~
 
 两次分别输出 `limit=3 retry=250ms` 和 `limit=5 retry=250ms`。把环境变量改成 `256` 会超出 `uint8` 的范围，改成 `0` 会触发 `Validate`，两种情况都会阻止应用启动。
@@ -104,7 +104,7 @@ HF_CFG__COMPONENTS__MAILER__LIMIT=5 go run . mailer:info
 }
 ~~~
 
-重新运行 `go run . mailer:info` 得到 `limit=3 retry=1s`。配置文件的对象递归合并，其余值整体替换，显式 `null` 会保留键并将值设为 `nil`。修改文件后需要重新启动应用。
+重新运行 `go run . mailer info` 得到 `limit=3 retry=1s`。配置文件的对象递归合并，其余值整体替换，显式 `null` 会保留键并将值设为 `nil`。修改文件后需要重新启动应用。
 
 - JSON 文件应为常规 UTF-8 文件，每个不超过 1 MiB。根值为对象，各层键名使用小写 `snake_case`，不允许重复键。环境名以小写字母开头，可包含小写字母、数字、下划线和连字符，最长 64 个字符，不能使用 `app`。
 - `HF_CFG__` 变量按已有值的类型解析，仅覆盖已声明的标量。布尔值只接受 `true` 或 `false`。整数使用规范十进制。未知变量、数组及数组元素、对象和 `null` 不会被覆盖。加载器不会自动读取 `.env`。

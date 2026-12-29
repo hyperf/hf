@@ -23,7 +23,7 @@ type Options struct {
 	Limit int `config:"limit"`
 }
 
-//hyperf:command audit:limit
+//hyperf:command audit limit
 func Limit(_ context.Context, _ []string, opts *Options) (string, error) {
 	return strconv.Itoa(opts.Limit), nil
 }

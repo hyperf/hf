@@ -36,7 +36,7 @@ func Audit(_ context.Context, e *Created) error {
     return nil
 }
 
-//hyperf:command notice:send
+//hyperf:command notice send
 func Send(ctx context.Context, _ []string, bus *event.NamedDispatcher) (string, error) {
     e := &Created{}
     if err := kernel.Publish(ctx, bus, e); err != nil {
@@ -49,12 +49,12 @@ func Send(ctx context.Context, _ []string, bus *event.NamedDispatcher) (string, 
 ~~~sh
 hf generate .
 hf describe listeners
-go run . notice:send
+go run . notice send
 ~~~
 
 `hf describe listeners` 列出的 `Created` 事件先匹配优先级 50 的 `Audit`，再匹配优先级 10 的监听器。只想生成一组事件和监听器时，可用 [`hf make listener note`](../quick-start/generators.md)。
 
-`notice:send` 输出 `audit,notify`。监听器按优先级从高到低运行，同优先级按注册顺序执行。监听器拿到相同的事件指针，能看到前面监听器写入的内容。需要额外依赖时，在事件参数之后声明即可。
+`notice send` 输出 `audit,notify`。监听器按优先级从高到低运行，同优先级按注册顺序执行。监听器拿到相同的事件指针，能看到前面监听器写入的内容。需要额外依赖时，在事件参数之后声明即可。
 
 ## 失败与中止
 

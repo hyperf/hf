@@ -33,13 +33,13 @@ def command(*args, raw="", failure=None):
 
 
 def dispatch(envelope):
-    assert command("jobs:dispatch", raw=json.dumps(envelope)) == {"status": "accepted"}
+    assert command("jobs", "dispatch", raw=json.dumps(envelope)) == {"status": "accepted"}
 
 
 def status(job, state, attempts, generation=0, reason=""):
     deadline = time.monotonic() + 16
     while True:
-        result = command("jobs:status", job)
+        result = command("jobs", "status", job)
         if result == dict(state=state, attempts=attempts, generation=generation, reason=reason):
             return
         if time.monotonic() >= deadline:
@@ -50,7 +50,7 @@ def status(job, state, attempts, generation=0, reason=""):
 @contextmanager
 def worker(block=False):
     with (work / "worker.log").open("wb") as log:
-        child = subprocess.Popen(["./app", "jobs:run"], cwd=deploy, stdout=log, stderr=log,
+        child = subprocess.Popen(["./app", "jobs", "run"], cwd=deploy, stdout=log, stderr=log,
                                  env=dict(env, M18_BLOCK="1" if block else "0"))
         try:
             yield child
@@ -70,19 +70,19 @@ def worker(block=False):
     assert marker.encode() not in (work / "worker.log").read_bytes()
 
 
-command("jobs:status", "absent", failure="no such job")
-command("jobs:dispatch", raw='{"private-marker":0}', failure="invalid message")
-command("jobs:dispatch", raw="x" * 65537, failure="invalid message")
-message = command("job:greeting", "same", "hello")
+command("jobs", "status", "absent", failure="no such job")
+command("jobs", "dispatch", raw='{"private-marker":0}', failure="invalid message")
+command("jobs", "dispatch", raw="x" * 65537, failure="invalid message")
+message = command("job", "greeting", "same", "hello")
 dispatch(message)
 dispatch(message)
-command("jobs:dispatch", raw=json.dumps(dict(message, payload=dict(text=marker))), failure="conflict")
-assert command("jobs:stats") == dict(outstanding=1, due=1, dead=0)
+command("jobs", "dispatch", raw=json.dumps(dict(message, payload=dict(text=marker))), failure="conflict")
+assert command("jobs", "stats") == dict(outstanding=1, due=1, dead=0)
 with worker(block=True):
     status("same", "done", 1)
     assert (jobs / "results/greeting/job-same.txt").read_text() == "job:greeting:hello"
     dispatch(message)
-    assert command("jobs:stats") == dict(outstanding=0, due=0, dead=0)
+    assert command("jobs", "stats") == dict(outstanding=0, due=0, dead=0)
     print("same ID before/after completion: one attempt; conflicting body rejected")
     dispatch(dict(id="crash", name="gate", payload={}))
     deadline = time.monotonic() + 10
@@ -103,19 +103,19 @@ with worker():
 
 with worker():
     status("down", "dead", 3, reason="retry")
-    assert command("jobs:dead") == ["down"]
-    assert command("jobs:stats") == dict(outstanding=0, due=0, dead=1)
+    assert command("jobs", "dead") == ["down"]
+    assert command("jobs", "stats") == dict(outstanding=0, due=0, dead=1)
     print("retry preserved across restart; exhausted after 3 attempts; dead=1")
     blocker.rmdir()
-    assert command("jobs:replay", "down", "0") == {"status": "scheduled"}
-    command("jobs:replay", "down", "0", failure="conflict")
+    assert command("jobs", "replay", "down", "0") == {"status": "scheduled"}
+    command("jobs", "replay", "down", "0", failure="conflict")
     status("down", "done", 1, generation=1)
     assert blocker.read_text() == "job:greeting:" + marker
-    assert command("jobs:stats") == dict(outstanding=0, due=0, dead=0)
+    assert command("jobs", "stats") == dict(outstanding=0, due=0, dead=0)
     print("generation 0 replayed once; stale replay refused; generation 1 succeeded")
     dispatch(dict(id="missing", name=marker, payload=dict(text=marker)))
     status("missing", "dead", 1, reason="permanent")
-    assert command("jobs:dead") == ["missing"]
-    assert command("jobs:stats") == dict(outstanding=0, due=0, dead=1)
+    assert command("jobs", "dead") == ["missing"]
+    assert command("jobs", "stats") == dict(outstanding=0, due=0, dead=1)
 
 print("unknown handler parked immediately; diagnostics redacted; SIGTERM exit 0")

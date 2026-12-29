@@ -30,13 +30,13 @@ func Schedule(ctx context.Context, args []string, jobs *tasks.Tasks, cfg *config
 	return id, nil
 }
 
-//hyperf:command schedule:list
+//hyperf:command schedule list
 //hf:summary List the configured starter schedule without dispatching a task.
-//hf:usage schedule:list [--json]
-//hf:example schedule:list --json
+//hf:usage schedule list [--json]
+//hf:example schedule list --json
 func ListSchedule(ctx context.Context, args []string, cfg *config.Repository) (string, error) {
 	if len(args) > 1 || len(args) == 1 && args[0] != "--json" {
-		return "", errors.New("usage: schedule:list [--json]")
+		return "", errors.New("usage: schedule list [--json]")
 	}
 	if err := ctx.Err(); err != nil {
 		return "", err

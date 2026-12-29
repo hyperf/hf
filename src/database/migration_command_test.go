@@ -71,7 +71,7 @@ func TestMigrationCommand(t *testing.T) {
 		{1, "CREATE TABLE items (id BIGINT PRIMARY KEY)", ""},
 		{7, "CREATE INDEX items_idx ON items (id)", "DROP INDEX items_idx"},
 	}
-	const status = "migrate:status"
+	const status = "migrate status"
 	ctx := t.Context()
 	invoke := func(d Dialect, name string, args ...string) (string, error) {
 		return db.MigrationCommand(ctx, d, "schema_history", plan, name, args)
@@ -80,9 +80,9 @@ func TestMigrationCommand(t *testing.T) {
 		name string
 		args []string
 	}{
-		{"migrate", nil}, {"migrate", []string{"--force"}}, {"migrate:rollback", nil},
-		{"migrate:rollback", []string{"--confirm", "--confirm"}}, {status, []string{"--confirm"}},
-		{"migrate:reset", []string{"--confirm"}},
+		{"migrate", nil}, {"migrate", []string{"--force"}}, {"migrate rollback", nil},
+		{"migrate rollback", []string{"--confirm", "--confirm"}}, {status, []string{"--confirm"}},
+		{"migrate reset", []string{"--confirm"}}, {"migrate:status", nil}, {"migrate:rollback", []string{"--confirm"}},
 	} {
 		if text, err := invoke(MySQL, tc.name, tc.args...); err == nil || text != "" {
 			t.Fatalf("accepted %v", tc)
@@ -132,7 +132,7 @@ func TestMigrationCommand(t *testing.T) {
 		}
 	}
 	probe.queryErr = errors.New("private DSN")
-	for _, name := range []string{status, "migrate", "migrate:rollback"} {
+	for _, name := range []string{status, "migrate", "migrate rollback"} {
 		args := []string{"--confirm"}
 		if name == status {
 			args = nil

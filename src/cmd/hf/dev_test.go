@@ -18,9 +18,10 @@ import (
 func TestDevRoles(t *testing.T) {
 	for _, bad := range [][]string{
 		{"worker"}, {"--with"}, {"--with", ""}, {"--with", "worker,"}, {"--with", "worker,worker"},
-		{"--with", "jobs:run", "--with", "worker"}, {"--with", "schedule, worker"},
-		{"--with", "serve"}, {"--with", "migrate"}, {"--with", "jobs:replay"},
-		{"--with", "jobs:run,--confirm"}, {"--with", "worker", "--confirm"}, {"--with", "jobs:run --force"},
+		{"--with", "jobs run", "--with", "worker"}, {"--with", "schedule, worker"},
+		{"--with", "jobs:run"}, {"--with", "jobs work,jobs work"}, {"--with", "jobs", "run"},
+		{"--with", "serve"}, {"--with", "migrate"}, {"--with", "jobs replay"},
+		{"--with", "jobs run,--confirm"}, {"--with", "worker", "--confirm"}, {"--with", "jobs run --force"},
 	} {
 		if _, err := parseDevRoles(bad); err == nil {
 			t.Fatalf("accepted %q", bad)
@@ -30,7 +31,7 @@ func TestDevRoles(t *testing.T) {
 	if err != nil || len(roles) != 0 {
 		t.Fatalf("default roles: %q %v", roles, err)
 	}
-	allowed := []string{"jobs:run", "jobs:work", "schedule", "worker"}
+	allowed := []string{"jobs run", "jobs work", "schedule", "worker"}
 	roles, err = parseDevRoles([]string{"--with", strings.Join(allowed, ",")})
 	if err != nil || !slices.Equal(roles, allowed) {
 		t.Fatalf("roles %q %v", roles, err)
@@ -60,14 +61,14 @@ func TestDevPreflight(t *testing.T) {
 	const worker = `package app
 import "context"
 func init() { panic("preflight ran the app") }
-//hyperf:command jobs:run
+//hyperf:command jobs run
 func Jobs(context.Context, []string) (string, error) { panic("preflight ran a command") }
 `
 	if err := os.WriteFile(filepath.Join(root, "modules/app/jobs.go"), []byte(worker), 0600); err != nil {
 		t.Fatal(err)
 	}
 	out := filepath.Join(t.TempDir(), appFilename())
-	if err := compileDev(root, out, []string{"--with", "jobs:run,worker"}); err == nil || !strings.Contains(err.Error(), `"worker" is not registered`) {
+	if err := compileDev(root, out, []string{"--with", "jobs run,worker"}); err == nil || !strings.Contains(err.Error(), `"worker" is not registered`) {
 		t.Fatalf("missing command: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(root, "config/local.json"), []byte("{"), 0600); err != nil {

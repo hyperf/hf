@@ -5,6 +5,8 @@
 以下功能需要使用当前主线源码，未包含在 `v0.1.0-beta.1` 候选包内。
 
 - [HF Skills](docs/quick-start/skills.md) 支持按项目或当前用户安装、检查、更新、回退和卸载。技能可独立于工具更新，受管文件有本地修改时保留原内容。
+- **应用命令有不兼容变更。** [命令名改用空格分词](docs/quick-start/cli.md#多词命令与旧项目升级)，例如 `hf run app info` 和 `./dist/app jobs status ID`。请同步修改旧版冒号声明、帮助、脚本与进程参数，重新生成装配并构建。新增 `hf make command "report daily"`，可用 `hf help --app report daily --dir DIR` 查询。
+- [应用二进制](docs/quick-start/cli.md#部署环境的只读查询)增加 `help`、`list`、`version` 和 `--version`，`describe routes` 支持按方法和路径筛选。业务同名命令优先。工具端也支持 `hf -h`、`hf make api --help` 和 `hf version --json`。构建时可通过 `HF_APP_VERSION`、`HF_APP_COMMIT` 写入应用版本和提交号。
 - 新增可选的[编译期 AOP](docs/core/aop-examples.md)。使用 `hf go` 测试和运行，使用 `hf build` 发布。原生 Go 构建不会织入这些切面。为保持源码一致，`hf go` 暂不支持 `-overlay`。已有项目可按[迁移指南](docs/core/aop-migration.md)逐个迁移目标。支持结构体注解、批量排除、单值与错误控制、切面模板和可选注释快照。关键绑定可使用 `aop.Require` 在未织入时阻止包初始化。
 - [MySQL 组件](docs/data/database.md#配置读写池和建连回退)保留 DSN 显式超时，支持逐项覆盖、多主机建连回退和读写池装配。新增[可选的只读回主示例](docs/data/database.md#只对可重复的查询回主)。
 - [组件安装和移除](docs/core/components.md#预览组件变更)新增 `--dry-run`，在临时副本核对依赖、文件、命令和配置。[`hf upgrade --plan`](docs/quick-start/install.md#评估应用升级) 识别框架来源并提示升级注意事项。两种预览支持 JSON，保留原应用。
@@ -14,7 +16,7 @@
 - [主模块压缩包](docs/quick-start/install.md#模块下载范围)排除仓库研发记录，减少安装和更新时的模块下载量及缓存占用。应用依赖和最低 Go 版本保持不变。
 - [`hf list --app` 和 `hf help --app`](docs/quick-start/cli.md#从源码查询应用命令) 可从项目子目录或指定目录查询应用命令，无需构建部署包。用 `hf help build`、`hf help make api` 查看工具命令的用法。
 - 新增 [`hf list` 和 `hf describe`](docs/quick-start/cli.md#查看命令与装配)、[四个代码生成器](docs/quick-start/generators.md)以及应用的 JSON 帮助和静态路由查询。已注册的同名路由查询命令优先。
-- 新建调度项目可使用 [`schedule:list`](docs/services/scheduler.md)。应用可[按需注册迁移命令](docs/data/migrations.md#注册迁移命令)，提供只读状态、显式升级和单步回退。
+- 新建调度项目可使用 [`schedule list`](docs/services/scheduler.md)。应用可[按需注册迁移命令](docs/data/migrations.md#注册迁移命令)，提供只读状态、显式升级和单步回退。
 - [`hf build` 生成的应用](docs/quick-start/cli.md#查看应用帮助)支持顶层、`serve` 和业务命令的 `--help` 与 `-h`。原先单独接收帮助参数的命令可用 `app ping -- --help` 显式透传。
 - [`hf update`](docs/quick-start/cli.md#更新-hf) 支持检查版本、按主线或正式版更新、指定版本、`--force` 同版本重装和离线回滚。终端显示下载量、编译包数和逐项校验进度，已有应用的依赖与生成代码保持不变。
 - 新增 [安装和回滚演练](docs/quick-start/install.md#隔离验证安装和回滚)，可在 Linux 和 macOS 上分别核对本地代理安装、工具自检失败恢复及远端固定版本安装，输出 JSON 报告。

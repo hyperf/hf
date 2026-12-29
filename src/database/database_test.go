@@ -167,7 +167,7 @@ func TestLiveMySQL(t *testing.T) {
 	migrationCommand := func(name string, args ...string) (string, error) {
 		return d.MigrationCommand(ctx, MySQL, history, plan, name, args)
 	}
-	if _, err := migrationCommand("migrate:status"); !errors.Is(err, errHistoryNotFound) {
+	if _, err := migrationCommand("migrate status"); !errors.Is(err, errHistoryNotFound) {
 		t.Fatalf("expected missing history: %v", err)
 	}
 	var count int
@@ -198,16 +198,16 @@ func TestLiveMySQL(t *testing.T) {
 	}
 	t.Log("MySQL concurrent migrations serialized, incomplete and altered history rejected, single rollback and reapply passed")
 
-	if _, err := migrationCommand("migrate:rollback", "--confirm"); err != nil {
+	if _, err := migrationCommand("migrate rollback", "--confirm"); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := migrationCommand("migrate:status"); err != nil || got != "1 applied\n2 pending" {
+	if got, err := migrationCommand("migrate status"); err != nil || got != "1 applied\n2 pending" {
 		t.Fatalf("single rollback: %q %v", got, err)
 	}
 	if _, err := migrationCommand("migrate", "--confirm"); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := migrationCommand("migrate:status"); err != nil || got != "1 applied\n2 applied" {
+	if got, err := migrationCommand("migrate status"); err != nil || got != "1 applied\n2 applied" {
 		t.Fatalf("command reapply: %q %v", got, err)
 	}
 	t.Log("migration commands verified read-only status, single rollback and reapply")

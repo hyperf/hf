@@ -63,7 +63,7 @@ func Handle(r *http.Request, s *Service) (web.Response, error) {
 	return web.Text(http.StatusOK, s.helper("ok")), nil
 }
 
-//hyperf:command demo:run
+//hyperf:command demo run
 //hyperf:before Trim
 func Run(ctx context.Context, args []string, s *Service) (string, error) {
 	return s.helper("ok"), nil

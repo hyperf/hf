@@ -320,7 +320,7 @@ func TestComponentDryRun(t *testing.T) {
 			t.Fatalf("missing transitive origin/version: %+v", c)
 		}
 	}
-	p.expect(t, "command", "audit:show", "added")
+	p.expect(t, "command", "audit show", "added")
 	p.expect(t, "module", "example.org/addons", "added")
 	applyAndCompare(t, root, p, "install", target)
 	planMust(t, run([]string{"component", "publish", name, root}))
@@ -330,7 +330,7 @@ func TestComponentDryRun(t *testing.T) {
 	p = planQuery(t, root, "", "component", "remove", name, "--dry-run")
 	p.expect(t, "component", name, "removed")
 	p.expect(t, "component", dep, "retained")
-	p.expect(t, "command", "audit:show", "removed")
+	p.expect(t, "command", "audit show", "removed")
 	p.expect(t, "config", config, "retained")
 	if !strings.Contains(strings.Join(p.Notes, " "), "differs") {
 		t.Fatal(p.Notes)
@@ -467,7 +467,7 @@ func init(){panic("not-for-display")}
 const HFConfigTemplate = "{\"limit\":10}"
 //hyperf:config path=components.audit
 func ConfigProvider()map[string]any{panic("not-for-display")}
-//hyperf:command audit:show
+//hyperf:command audit show
 func Show(context.Context, []string)(string,error){panic("not-for-display")}
 `,
 	} {

@@ -113,13 +113,13 @@ check(app, "serve", failure="app.name", HF_CFG__APP__NAME="")
 check(root / "hf", "doctor", str(source), failure="environment override", HF_CFG__DATABASE__DSN=marker)
 assert "assembly OK" in check(root / "hf", "doctor", str(source))
 print("mounted secrets and doctor OK; missing file, duplicate source, empty app name and insufficient shutdown budget refused before LISTEN")
-check(app, "catalog:migrate")
-check(app, "app:preflight", failure="dependencies not ready")
+check(app, "catalog", "migrate")
+check(app, "app", "preflight", failure="dependencies not ready")
 server = None
 errors = root / "stderr"
 try:
     with redis(), errors.open("wb") as err:
-        assert check(app, "app:preflight") == "production preflight OK"
+        assert check(app, "app", "preflight") == "production preflight OK"
         server = subprocess.Popen([app, "serve"], cwd=deploy, env=env, stdout=subprocess.PIPE, stderr=err)
         assert select.select([server.stdout], [], [], 10)[0], "listener timed out"
         address = server.stdout.readline().decode().strip()

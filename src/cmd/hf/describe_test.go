@@ -26,7 +26,7 @@ func TestDescribeArguments(t *testing.T) {
 		}
 	}
 	for _, input := range []string{"\x1b[1m", "/a\u202eb", "GET\r", "x\ty", "name\u200d"} {
-		if printableDescription(input) {
+		if hfPrintable(input) {
 			t.Fatalf("accepted unsafe display value %q", input)
 		}
 	}

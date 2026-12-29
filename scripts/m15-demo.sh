@@ -14,8 +14,8 @@ export GOPROXY=off GONOPROXY=none GOMODCACHE="$work/empty"
 mv app moved
 cd moved
 ../hf make component welcome
-../hf explain component:welcome | grep -F 'binds example.org/catalog/modules/component_welcome.Renderer'
-[[ $(go run -mod=readonly . component:welcome 42) == welcome:42 ]]
+../hf explain 'component welcome' | grep -F 'binds example.org/catalog/modules/component_welcome.Renderer'
+[[ $(go run -mod=readonly . component welcome 42) == welcome:42 ]]
 mv modules/component_welcome ../greetings
 ../hf generate
 cat >../greetings/go.mod <<'MOD'
@@ -89,14 +89,14 @@ func TestM15Extension(t *testing.T){
     fresh,e3:=di.Make[greetings.Renderer](app.Container)
     if e1!=nil||e2!=nil||e3!=nil||renderer!=service||fresh==renderer{t.Fatal("alias or lifetime",e1,e2,e3)}
     if got,e:=fresh.Render(ctx,&greetings.Invocation{Value:"test"});e!=nil||got!="welcome:test"{t.Fatal("shared policy",got,e)}
-    if _,e:=app.Call(ctx,"component:welcome",strings.Repeat("界",65));!errors.Is(e,greetings.ErrInvalid){t.Fatal("expected short circuit",e)}
+    if _,e:=app.Call(ctx,"component welcome",strings.Repeat("界",65));!errors.Is(e,greetings.ErrInvalid){t.Fatal("expected short circuit",e)}
     var wg sync.WaitGroup
     for i:=range 32{
         wg.Add(1)
         go func(){
             defer wg.Done()
             id:=fmt.Sprint(i)
-            got,e:=app.Call(ctx,"component:welcome",id)
+            got,e:=app.Call(ctx,"component welcome",id)
             if e!=nil||got!="welcome:"+id{t.Errorf("command %d got %q %v",i,got,e)}
             w:=httptest.NewRecorder()
             app.HTTP.ServeHTTP(w,httptest.NewRequest("GET","/components/welcome/"+id,nil))
@@ -120,7 +120,7 @@ GO
 go test -race -mod=readonly -count=1 -v -run '^TestM15Extension$' .
 rm integration_test.go
 go build -mod=readonly -o ../catalog .
-[[ $(../catalog component:welcome plugin) == "welcome:plugin" ]]
+[[ $(../catalog component welcome plugin) == "welcome:plugin" ]]
 # Removing a required component must put its registration back on failure.
 mkdir modules/uses
 cat >modules/uses/entry.go <<'GO'
@@ -141,6 +141,6 @@ rm -r modules/uses
 ! grep -q 'example.org/greetings' wired/manifest.json || exit 1
 (cd ../greetings && sha256sum -c ../checksums)
 go build -mod=readonly -o ../catalog .
-if ../catalog component:welcome plugin >../removed 2>&1;then exit 1;fi
+if ../catalog component welcome plugin >../removed 2>&1;then exit 1;fi
 ../catalog order 42 | grep -F 'order-cn-42'
 echo "required removal rolled back, unused component removed, external sources unchanged, original command retained"

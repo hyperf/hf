@@ -12,15 +12,15 @@ var errHistoryNotFound = errors.New("database: migration history table not found
 // MigrationCommand runs one explicitly registered application command against
 // a trusted, nonempty migration plan. The application supplies the command name,
 // dialect, history table and plan. Only args come from the command line.
-// migrate:status is read-only. migrate and migrate:rollback require --confirm.
+// migrate status is read-only. migrate and migrate rollback require --confirm.
 // Report only known errors to the console, never driver text, SQL or credentials.
 func (d *Database) MigrationCommand(ctx context.Context, dialect Dialect, history string, plan []Migration, command string, args []string) (string, error) {
 	switch command {
-	case "migrate:status":
+	case "migrate status":
 		if len(args) != 0 {
-			return "", errors.New("usage: migrate:status")
+			return "", errors.New("usage: migrate status")
 		}
-	case "migrate", "migrate:rollback":
+	case "migrate", "migrate rollback":
 		if len(args) != 1 || args[0] != "--confirm" {
 			return "", fmt.Errorf("usage: %s --confirm", command)
 		}
@@ -44,7 +44,7 @@ func (d *Database) MigrationCommand(ctx context.Context, dialect Dialect, histor
 	}
 
 	switch command {
-	case "migrate:status":
+	case "migrate status":
 		n, readErr := d.appliedMigrations(ctx, dialect, history, plan)
 		if readErr != nil {
 			return "", commandMigrationError(readErr, true)
@@ -60,7 +60,7 @@ func (d *Database) MigrationCommand(ctx context.Context, dialect Dialect, histor
 		return strings.Join(lines, "\n"), nil
 	case "migrate":
 		err = d.MigrateFor(ctx, dialect, history, plan)
-	case "migrate:rollback":
+	case "migrate rollback":
 		err = d.RollbackFor(ctx, dialect, history, plan)
 	}
 	if err != nil {

@@ -28,11 +28,12 @@ hf doctor .
 hf list --app
 go test ./...
 hf build .
-./dist/app --help
+./dist/app list
+./dist/app version
 ./dist/app serve 127.0.0.1:9501
 ~~~
 
-`hf list` 列出工具命令，`hf list --app` 从源码列出应用命令。构建前可在项目子目录用 [`hf help --app app:info`](docs/quick-start/cli.md#从源码查询应用命令) 查看用法。`./dist/app --help` 显示已构建版本的命令。
+`hf list` 列出工具命令，`hf list --app` 从源码列出应用命令。构建前可在项目子目录用 [`hf help --app app info`](docs/quick-start/cli.md#从源码查询应用命令) 查看用法。部署后用 [`./dist/app list` 和 `./dist/app version`](docs/quick-start/cli.md#部署环境的只读查询) 核对命令和版本。
 
 看到 `LISTEN 127.0.0.1:9501` 后，在另一个终端检查服务。
 
@@ -45,6 +46,8 @@ curl -fsS http://127.0.0.1:9501/healthz
 在应用目录执行 `hf skills install` 安装 [HF 编程助手技能](docs/quick-start/skills.md)。全局安装用 `hf skills install -g`，单独更新技能用 `hf skills update`。
 
 ## 版本与迁移
+
+旧项目如有冒号分隔的应用命令，请先按[多词命令升级说明](docs/quick-start/cli.md#多词命令与旧项目升级)更新声明和启动脚本。
 
 当前模块为 `github.com/hyperf/hf`。迁移前的 `v0.1.0-beta.1` 候选使用旧模块路径。需要固定版本或升级已有应用时，请参阅[安装与迁移说明](docs/quick-start/install.md)、[发行页](https://github.com/hyperf/hf/releases)和[变更记录](CHANGELOG.md)。
 

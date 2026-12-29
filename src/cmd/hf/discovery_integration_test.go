@@ -84,8 +84,8 @@ func TestApplicationDiscovery(t *testing.T) {
 	}{
 		{"orders", "orders", "orders", "order", "order ID"},
 		{"minimal", "minimal", "app", "serve", "serve [address]"},
-		{"service", "service", "app", "jobs:publish", "jobs:publish MESSAGE"},
-		{"custom", "minimal", "app", "describe:routes", "describe:routes FORMAT"},
+		{"service", "service", "app", "jobs publish", "jobs publish MESSAGE"},
+		{"custom", "minimal", "app", "describe routes", "describe routes FORMAT"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := filepath.Join(t.TempDir(), "project with spaces")
@@ -93,6 +93,14 @@ func TestApplicationDiscovery(t *testing.T) {
 				t.Fatal(err)
 			}
 			t.Setenv("GOPROXY", "off")
+			if tc.name == "minimal" {
+				if err := os.Mkdir(filepath.Join(root, "info"), 0755); err != nil {
+					t.Fatal(err)
+				}
+				if got := discoveryQuery(t, root, true, "help", "--app", "app", "info"); !strings.Contains(got, "Usage: app app info") {
+					t.Fatal(got)
+				}
+			}
 			nested := filepath.Join(root, "modules", tc.nested)
 			var beforeBuild string
 			if tc.name == "custom" {
@@ -128,7 +136,7 @@ func TestApplicationDiscovery(t *testing.T) {
 				names[command.Name] = command.Usage
 			}
 			if names["serve"] != "serve [address]" || names[tc.command] != tc.usage ||
-				tc.name != "custom" && names["describe:routes"] != "describe:routes [--json]" {
+				tc.name != "custom" && names["describe routes"] != "describe routes [--method METHOD] [--path PREFIX] [--json]" {
 				t.Fatalf("unexpected reference %s", reference)
 			}
 			// A parent workspace excluding this project must neither override
@@ -146,23 +154,26 @@ func TestApplicationDiscovery(t *testing.T) {
 				if got != string(reference) {
 					t.Fatalf("list in %s: got %q, want %q", dir, got, reference)
 				}
-				text := discoveryQuery(t, dir, true, "help", "--app", tc.command)
+				text := discoveryQuery(t, dir, true, append([]string{"help", "--app"}, strings.Fields(tc.command)...)...)
 				if !strings.Contains(text, tc.usage) || help != "" && text != help {
 					t.Fatalf("help in %s: %q", dir, text)
 				}
 				help = text
 			}
+			if got := discoveryQuery(t, parent, true, "help", "--app", "describe", "routes", "--dir", root); !strings.Contains(got, "describe routes") {
+				t.Fatal(got)
+			}
 			if tc.name == "custom" {
 				if beforeBuild != string(reference) {
 					t.Fatalf("explicit directory before build: %q", beforeBuild)
 				}
-				if !strings.Contains(help, "My custom routes.") || !strings.Contains(help, "describe:routes compact") {
+				if !strings.Contains(help, "My custom routes.") || !strings.Contains(help, "describe routes compact") {
 					t.Fatalf("custom route help: %q", help)
 				}
 				if got := discoveryQuery(t, parent, true, "help", "--app", "help", root); !strings.Contains(got, "help [ARG...]") {
 					t.Fatalf("custom help fallback: %q", got)
 				}
-				if got := discoveryQuery(t, nested, true, "list", "--app"); !strings.Contains(got, "describe:routes") || !strings.Contains(got, "serve") {
+				if got := discoveryQuery(t, nested, true, "list", "--app"); !strings.Contains(got, "describe routes") || !strings.Contains(got, "serve") {
 					t.Fatalf("app list: %q", got)
 				}
 				discoveryQuery(t, nested, false, "help", "--app", "missing")
@@ -212,10 +223,10 @@ func NewTrap() *Trap { panic("unexpected constructor") }
 //hyperf:command help
 func OwnHelp(context.Context, []string, *Trap) (string,error) { panic("unexpected execution") }
 
-//hyperf:command describe:routes
+//hyperf:command describe routes
 //hf:summary My custom routes.
-//hf:usage describe:routes FORMAT
-//hf:example describe:routes compact
+//hf:usage describe routes FORMAT
+//hf:example describe routes compact
 func OwnRoutes(context.Context, []string) (string,error) { panic("unexpected execution") }
 `
 	data := fmt.Sprintf(src, filepath.Join(root, "init-ran"))

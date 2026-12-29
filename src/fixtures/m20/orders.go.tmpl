@@ -186,7 +186,7 @@ func (r *Reader) report(ctx context.Context, repo Store, impl *Primary, session 
 	return string(data), err
 }
 
-//hyperf:command orders:read
+//hyperf:command orders read
 func Read(ctx context.Context, _ []string, r *Reader, repo Store, impl *Primary, s *Session) (string, error) {
 	return r.report(ctx, repo, impl, s)
 }

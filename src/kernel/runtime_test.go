@@ -268,3 +268,41 @@ func TestRuntimeExplicitAddress(t *testing.T) {
 		}
 	}
 }
+
+func TestRunCommandPaths(t *testing.T) {
+	runtimeEnv(t)
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"schedule"}, "schedule"},
+		{[]string{"schedule", "list", "foo bar"}, "schedule list|foo bar"},
+		{[]string{"schedule", "list", "all", "details"}, "schedule list all|details"},
+		{[]string{"schedule", "list all"}, "schedule|list all"},
+		{[]string{"schedule list", "all"}, "schedule list|all"},
+		{[]string{"schedule", "--", "list"}, "schedule|list"},
+		{[]string{"schedule", "list", "--", "all"}, "schedule list|all"},
+		{[]string{"schedule", "list", "--", "--", "all"}, "schedule list|--|all"},
+		{[]string{"schedule", "x", "--", "list"}, "schedule|x|--|list"},
+		{[]string{"jobs", "status", "--", "--help"}, "jobs status|--help"},
+	} {
+		app, err := kernel.Build(config.New(nil), new(event.NamedDispatcher), nil, func(a *kernel.App) error {
+			for _, name := range []string{"schedule", "schedule list", "schedule list all", "jobs status"} {
+				a.Commands[name] = func(_ context.Context, args []string) (string, error) {
+					return strings.Join(append([]string{name}, args...), "|"), nil
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := app.Call(t.Context(), "schedule list", "--", "all"); err != nil || got != "schedule list|--|all" {
+			t.Fatalf("Call changed arguments: %q %v", got, err)
+		}
+		var out strings.Builder
+		if err := kernel.RunContext(t.Context(), app, tc.args, &out); err != nil || out.String() != tc.want+"\n" {
+			t.Errorf("RunContext(%q) = %q, %v, want %q", tc.args, out.String(), err, tc.want)
+		}
+	}
+}

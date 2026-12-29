@@ -124,7 +124,7 @@ func TestJobScaffold(t *testing.T) {
 	user := filepath.Join(modules, "zuser", "entry.go")
 	must(os.WriteFile(user, []byte(`package zuser
 import "context"
-//hyperf:command job:letter
+//hyperf:command job letter
 func Existing(context.Context,[]string)(string,error){return "",nil}
 `), 0644))
 	if err := run([]string{"make", "job", "letter", root}); err == nil || !strings.Contains(err.Error(), "duplicate command") {

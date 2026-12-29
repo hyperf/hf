@@ -144,13 +144,13 @@ func RegistryStream(client *redis.Client, cfg *config.Repository) (*redisstream.
 }
 
 [[end]]
-//hyperf:command jobs:publish
-//hf:summary Publish a JSON message of up to 64 KiB for jobs:work.
-//hf:usage jobs:publish MESSAGE
-//hf:example jobs:publish "$(cat message.json)"
+//hyperf:command jobs publish
+//hf:summary Publish a JSON message of up to 64 KiB for jobs work.
+//hf:usage jobs publish MESSAGE
+//hf:example jobs publish "$(cat message.json)"
 func PublishJob(ctx context.Context, args []string, driver *redisstream.Driver) (string, error) {
 	if len(args) != 1 || len(args[0]) > 64<<10 {
-		return "", errors.New("usage: jobs:publish MESSAGE (up to 64 KiB)")
+		return "", errors.New("usage: jobs publish MESSAGE (up to 64 KiB)")
 	}
 	msg, err := queue.Decode([]byte(args[0]))
 	if err != nil {
@@ -162,12 +162,12 @@ func PublishJob(ctx context.Context, args []string, driver *redisstream.Driver) 
 	return "published", nil
 }
 
-//hyperf:command jobs:work
-//hf:summary Run registered handlers for messages sent by jobs:publish.
-//hf:usage jobs:work
+//hyperf:command jobs work
+//hf:summary Run registered handlers for messages sent by jobs publish.
+//hf:usage jobs work
 func WorkJobs(ctx context.Context, args []string, registry *queue.Registry, driver *redisstream.Driver) (string, error) {
 	if len(args) != 0 {
-		return "", errors.New("usage: jobs:work")
+		return "", errors.New("usage: jobs work")
 	}
 	// With no dead-letter sink, a terminal failure remains pending. Restore
 	// the handler before restarting so Redis can redeliver the message.
@@ -180,7 +180,7 @@ func WorkJobs(ctx context.Context, args []string, registry *queue.Registry, driv
 	return loopResult(ctx, worker.Run(ctx, driver), "job worker failed")
 }
 
-// The durable stream carries delivery tickets, never jobs:publish envelopes.
+// The durable stream carries delivery tickets, never jobs publish envelopes.
 // The reliable queue, not the per-delivery worker, owns the retry budget.
 //
 //hyperf:provide
@@ -223,12 +223,12 @@ func durableResult(value any, err error) (string, error) {
 	return string(data), err
 }
 
-//hyperf:command jobs:dispatch
+//hyperf:command jobs dispatch
 //hf:summary Read one JSON message of up to 64 KiB from stdin into the durable queue.
-//hf:usage jobs:dispatch < message.json
+//hf:usage jobs dispatch < message.json
 func DispatchJob(ctx context.Context, args []string, q *reliable.Queue) (string, error) {
 	if len(args) != 0 {
-		return "", errors.New("usage: jobs:dispatch < message.json")
+		return "", errors.New("usage: jobs dispatch < message.json")
 	}
 	// Allow the trailing newline from a piped encoder.
 	const limit = 64 << 10
@@ -243,23 +243,23 @@ func DispatchJob(ctx context.Context, args []string, q *reliable.Queue) (string,
 	return durableResult(map[string]string{"status":"accepted"}, q.Publish(ctx, m))
 }
 
-//hyperf:command jobs:run
+//hyperf:command jobs run
 //hf:summary Process durable jobs and retry failed deliveries.
-//hf:usage jobs:run
+//hf:usage jobs run
 func RunJobs(ctx context.Context, args []string, q *reliable.Queue) (string, error) {
 	if len(args) != 0 {
-		return "", errors.New("usage: jobs:run")
+		return "", errors.New("usage: jobs run")
 	}
 	return loopResult(ctx, q.Run(ctx, 100*time.Millisecond, 32), "durable worker failed")
 }
 
-//hyperf:command jobs:status
+//hyperf:command jobs status
 //hf:summary Show a durable job's state, generation, attempts and failure reason.
-//hf:usage jobs:status ID
-//hf:example jobs:status order-1
+//hf:usage jobs status ID
+//hf:example jobs status order-1
 func JobStatus(ctx context.Context, args []string, q *reliable.Queue) (string, error) {
 	if len(args) != 1 || !durableID.MatchString(args[0]) {
-		return "", errors.New("usage: jobs:status ID")
+		return "", errors.New("usage: jobs status ID")
 	}
 	record, err := q.Lookup(ctx, args[0])
 	return durableResult(map[string]any{
@@ -268,32 +268,32 @@ func JobStatus(ctx context.Context, args []string, q *reliable.Queue) (string, e
 	}, err)
 }
 
-//hyperf:command jobs:stats
+//hyperf:command jobs stats
 //hf:summary Show durable queue statistics.
-//hf:usage jobs:stats
+//hf:usage jobs stats
 func JobStats(ctx context.Context, args []string, q *reliable.Queue) (string, error) {
 	if len(args) != 0 {
-		return "", errors.New("usage: jobs:stats")
+		return "", errors.New("usage: jobs stats")
 	}
 	return durableResult(q.Stats(ctx))
 }
 
-//hyperf:command jobs:dead
+//hyperf:command jobs dead
 //hf:summary List up to 100 dead-lettered jobs from the durable queue.
-//hf:usage jobs:dead
+//hf:usage jobs dead
 func DeadJobs(ctx context.Context, args []string, q *reliable.Queue) (string, error) {
 	if len(args) != 0 {
-		return "", errors.New("usage: jobs:dead")
+		return "", errors.New("usage: jobs dead")
 	}
 	return durableResult(q.Dead(ctx, 100))
 }
 
-//hyperf:command jobs:replay
+//hyperf:command jobs replay
 //hf:summary Reschedule a dead-lettered job if its generation matches.
-//hf:usage jobs:replay ID GENERATION
-//hf:example jobs:replay order-1 0
+//hf:usage jobs replay ID GENERATION
+//hf:example jobs replay order-1 0
 func ReplayJob(ctx context.Context, args []string, q *reliable.Queue) (string, error) {
-	const usage = "usage: jobs:replay ID GENERATION"
+	const usage = "usage: jobs replay ID GENERATION"
 	if len(args) != 2 || !durableID.MatchString(args[0]) {
 		return "", errors.New(usage)
 	}

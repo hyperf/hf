@@ -11,73 +11,23 @@ import (
 	"strconv"
 	"strings"
 	"text/tabwriter"
-	"unicode"
 
 	"github.com/hyperf/hf/src/internal/compiler"
 )
 
 type describeOptions struct {
-	subject, method, path, dir string
-	json                       bool
-}
-
-// Never echo control characters from source declarations to the terminal.
-func printableDescription(fields ...string) bool {
-	for _, field := range fields {
-		for _, r := range field {
-			if !unicode.IsPrint(r) {
-				return false
-			}
-		}
-	}
-	return true
+	subject, dir string
+	hfRouteFilter
 }
 
 func parseDescribe(args []string) (describeOptions, error) {
 	var opts describeOptions
-	invalid := errors.New(usage)
-	if len(args) == 0 {
-		return opts, invalid
+	if len(args) == 0 || !slices.Contains([]string{"routes", "listeners", "aspects"}, args[0]) {
+		return opts, errors.New(usage)
 	}
-	switch args[0] {
-	case "routes", "listeners", "aspects":
-		opts.subject, opts.dir = args[0], "."
-	default:
-		return opts, invalid
-	}
-	for args = args[1:]; len(args) != 0; args = args[1:] {
-		key, value, set := strings.Cut(args[0], "=")
-		switch key {
-		case "--method", "--path":
-			if !set && len(args) >= 2 {
-				args = args[1:]
-				value = args[0]
-			}
-			if opts.subject != "routes" || value == "" || !printableDescription(value) {
-				return opts, invalid
-			}
-			if key == "--method" {
-				if opts.method != "" || strings.HasPrefix(value, "-") || strings.ContainsAny(value, " */") {
-					return opts, invalid
-				}
-				opts.method = strings.ToUpper(value)
-			} else {
-				if opts.path != "" || !strings.HasPrefix(value, "/") || strings.ContainsAny(value, " []?#") {
-					return opts, invalid
-				}
-				opts.path = value
-			}
-		case "--json":
-			if set || opts.json {
-				return opts, invalid
-			}
-			opts.json = true
-		default:
-			if len(args) != 1 || args[0] == "" || strings.HasPrefix(args[0], "-") {
-				return opts, invalid
-			}
-			opts.dir = args[0]
-		}
+	opts.subject, opts.dir = args[0], "."
+	if !opts.parse(args[1:], opts.subject == "routes", &opts.dir) {
+		return opts, errors.New(usage)
 	}
 	return opts, nil
 }
@@ -113,7 +63,7 @@ func declaredRoutes(p *compiler.Plan) ([]routeDescription, error) {
 			continue
 		}
 		method, path := a.Arguments[0], a.Arguments[1]
-		if !printableDescription(method, path, a.Symbol, a.Source) {
+		if !hfPrintable(method, path, a.Symbol, a.Source) {
 			return nil, errors.New("hf: non-printable route declaration")
 		}
 		rows = append(rows, routeDescription{strings.ToUpper(method), path, a.Symbol, a.Source})
@@ -144,11 +94,8 @@ func (o describeOptions) report(out io.Writer, p *compiler.Plan) error {
 		if err != nil {
 			return err
 		}
-		// Match the declared path or a descendant, never a partial segment.
-		prefix := strings.TrimSuffix(o.path, "/")
 		rows = slices.DeleteFunc(rows, func(r routeDescription) bool {
-			return o.method != "" && o.method != r.Method ||
-				r.Path != prefix && !strings.HasPrefix(r.Path, prefix+"/")
+			return !o.matches(r.Method, r.Path)
 		})
 		return printDescriptions(out, o.json, rows, "METHOD\tPATH\tSYMBOL\tSOURCE", func(r routeDescription) string {
 			return strings.Join([]string{r.Method, r.Path, r.Symbol, r.Source}, "\t")
@@ -160,7 +107,7 @@ func (o describeOptions) report(out io.Writer, p *compiler.Plan) error {
 				continue
 			}
 			for _, event := range a.Matches {
-				if !printableDescription(event, a.Symbol, a.Source) {
+				if !hfPrintable(event, a.Symbol, a.Source) {
 					return errors.New("hf: non-printable listener declaration")
 				}
 				rows = append(rows, listenerDescription{event, a.Priority, a.Symbol, a.Source})
@@ -180,7 +127,7 @@ func (o describeOptions) report(out io.Writer, p *compiler.Plan) error {
 		for _, a := range p.Entries {
 			if a.Kind == "weave" {
 				declaration := strings.Join(a.Arguments, " ")
-				if !printableDescription(declaration, a.Symbol, a.Source) {
+				if !hfPrintable(declaration, a.Symbol, a.Source) {
 					return errors.New("hf: non-printable aspect declaration")
 				}
 				rows = append(rows, aspectDescription{declaration, a.Symbol, a.Source})

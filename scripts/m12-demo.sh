@@ -39,25 +39,25 @@ cd deploy
 export HF_ORDER_DIR="$PWD/orders" HF_JOB_DIR="$PWD/jobs"
 [[ $(./shop greet 深圳) == 'greet: 深圳' && $(./shop reply 42) == 'reply: 42' ]]
 [[ $(./shop notify 42) == 'handled notify:42' ]]
-m=$(./shop job:welcome user7 '深圳 go')
-[[ $(./shop consume:inbox "$m") == handled ]]
-[[ $(./shop consume:archive "$m") == handled ]]
+m=$(./shop job welcome user7 '深圳 go')
+[[ $(./shop consume inbox "$m") == handled ]]
+[[ $(./shop consume archive "$m") == handled ]]
 [[ $(cat jobs/results/welcome/job-user7.txt) == '深圳 GO' ]]
-[[ $(./shop consume:inbox "$(./shop job:receipt order9 '9 paid')") == handled ]]
+[[ $(./shop consume inbox "$(./shop job receipt order9 '9 paid')") == handled ]]
 [[ $(cat jobs/results/receipt/job-order9.txt) == '9 PAID' ]]
-if ./shop job:welcome ../bad text >rejected 2>&1; then exit 1; fi
-if ./shop consume:inbox '{"id":"bad"}' >rejected 2>&1; then exit 1; fi
+if ./shop job welcome ../bad text >rejected 2>&1; then exit 1; fi
+if ./shop consume inbox '{"id":"bad"}' >rejected 2>&1; then exit 1; fi
 [[ ! -e jobs/dead ]]
 echo 'offline binary: job, consumer and command passed'
 
 unknown='{"id":"x","name":"unregistered","payload":{}}'
 invalid='{"id":"x","name":"welcome","payload":{"text":""}}'
-[[ $(./shop consume:inbox "$unknown") == "dead dead/inbox/"* ]]
-[[ $(./shop consume:inbox "$invalid") == "dead dead/inbox/"* ]]
+[[ $(./shop consume inbox "$unknown") == "dead dead/inbox/"* ]]
+[[ $(./shop consume inbox "$invalid") == "dead dead/inbox/"* ]]
 # Block the result path while keeping the private dead-letter directory writable.
 mv jobs/results jobs/saved
 touch jobs/results
-[[ $(./shop consume:inbox "$m") == "dead dead/inbox/"* ]]
+[[ $(./shop consume inbox "$m") == "dead dead/inbox/"* ]]
 python3 - <<'PY'
 import json
 from pathlib import Path
@@ -67,6 +67,6 @@ if observed != [("unregistered", "x", 0), ("welcome", "user7", 3), ("welcome", "
     raise SystemExit(f"unexpected dead letters: {observed}")
 PY
 echo 'dead letters: unknown=0 permanent=1 exhausted=3'
-if HF_JOB_DIR="$PWD/jobs/results" ./shop consume:inbox "$invalid" >rejected 2>&1; then exit 1; fi
+if HF_JOB_DIR="$PWD/jobs/results" ./shop consume inbox "$invalid" >rejected 2>&1; then exit 1; fi
 grep -q 'dead letter:' rejected
 echo 'failed parking returned error'

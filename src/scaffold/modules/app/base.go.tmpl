@@ -41,9 +41,9 @@ func NewApplication(c *config.Repository)(*Application,error){
  return &Application{name,env},nil
 }
 
-//hyperf:command app:info
+//hyperf:command app info
 //hf:summary Show the application name, environment and enabled features.
-//hf:usage app:info
+//hf:usage app info
 func Info(_ context.Context,_ []string,a *Application)(string,error){
  return fmt.Sprintf("name=%s env=%s features=%s",a.Name,a.Environment,Features),nil
 }
@@ -65,11 +65,11 @@ func Ready(r *http.Request[[if .DB]],db *sql.DB[[end]][[if .Redis]],rc *redis.Cl
  return web.Text(200,"ready"),nil
 }
 
-//hyperf:command app:preflight
+//hyperf:command app preflight
 //hf:summary Check deployment readiness with HF_ENV=production.
-//hf:usage app:preflight
+//hf:usage app preflight
 func Preflight(ctx context.Context,args []string,a *Application[[if .DB]],db *sql.DB[[end]][[if .Redis]],rc *redis.Client[[end]])(string,error){
- if len(args)!=0 || a.Environment!="production"{return "",errors.New("app:preflight requires HF_ENV=production and no arguments")}
+ if len(args)!=0 || a.Environment!="production"{return "",errors.New("app preflight requires HF_ENV=production and no arguments")}
  if !ready(ctx[[if .DB]],db[[end]][[if .Redis]],rc[[end]]){return "",errors.New("deployment dependencies not ready")}
  return "production preflight OK",nil
 }

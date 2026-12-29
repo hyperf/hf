@@ -22,7 +22,7 @@ func NewShipments() (*Shipments, error) {
 	return &Shipments{ids: ids}, err
 }
 
-//hyperf:command parcel:ship
+//hyperf:command parcel ship
 func Ship(ctx context.Context, args []string, s *Shipments) (string, error) {
 	in := map[string]any{"mode": "ship"}
 	if len(args) > 0 {

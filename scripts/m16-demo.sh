@@ -25,16 +25,28 @@ export GONOPROXY=none GOPROXY=off
   ./hf new --preset minimal tiny example.org/mini
   ./hf doctor tiny
   [[ ! -e tiny/go.sum && ! -e tiny/framework/src/cache ]]
-  ./hf build tiny
+  HF_APP_VERSION=1.2.0 HF_APP_COMMIT=abc1234 ./hf build tiny
   mv tiny/dist deployed
   cd deployed
   sha256sum -c SHA256SUMS
-  HF_ENV=missing ./app --help --json | python3 -c 'import json,sys; assert [c["name"] for c in json.load(sys.stdin)["commands"]] == ["serve","app:info","app:preflight","describe:routes"]'
-  HF_ENV=missing ./app describe:routes | grep -Fx "GET /healthz"
+  HF_ENV=missing ./app --help --json | python3 -c 'import json,sys; assert [c["name"] for c in json.load(sys.stdin)["commands"]] == ["serve","app info","app preflight","describe routes","help","list","version"]'
+  HF_ENV=missing ./app list --json > "$work/list.json"
+  HF_ENV=missing ./app --help --json | cmp - "$work/list.json"
+  HF_ENV=missing ./app help app info | grep -Fx "Usage: app app info"
+  HF_ENV=missing ./app describe routes --path /healthz --method get | grep -Fx "GET /healthz"
+  HF_ENV=missing ./app --version --json > "$work/version.json"
+  HF_ENV=missing ./app version --json | cmp - "$work/version.json"
+  python3 - "$work/version.json" <<'PYTHON'
+import json, sys
+with open(sys.argv[1]) as f:
+    version = json.load(f)
+assert (version["application"], version["version"], version["commit"]) == ("mini", "1.2.0", "abc1234")
+assert version["hf_framework"] == "local"
+PYTHON
   export HF_CONFIG_DIR=../tiny/config
-  [[ $(./app app:info) == "name=app-local env=local features=http" ]]
-  [[ $(HF_ENV=prod HF_CFG__APP__NAME=store ./app app:info) == "name=store env=prod features=http" ]]
-  if HF_ENV=missing ./app app:info >fail 2>&1; then exit 1; fi
+  [[ $(./app app info) == "name=app-local env=local features=http" ]]
+  [[ $(HF_ENV=prod HF_CFG__APP__NAME=store ./app app info) == "name=store env=prod features=http" ]]
+  if HF_ENV=missing ./app app info >fail 2>&1; then exit 1; fi
   grep -q 'missing.json' fail
   if HF_CFG__HTTP__MAX_JSON_BYTES=bad-private-value ../hf doctor ../tiny >fail 2>&1; then exit 1; fi
   grep -q 'HF_CFG__HTTP__MAX_JSON_BYTES' fail
@@ -52,7 +64,7 @@ for selection in rpc,metrics orm cache queue schedule; do
         ../hf make component welcome
         if ../hf make component bad__key >fail 2>&1;then exit 1;fi
         [[ ! -e modules/component_bad__key ]]
-        [[ $(go run -mod=readonly . component:welcome demo) == welcome:demo ]]
+        [[ $(go run -mod=readonly . component welcome demo) == welcome:demo ]]
         echo "API router, RPC registration and component co-exist with metrics"
         ;;
       orm) [[ ! -e framework/src/cache && ! -e modules/app/redis.go ]] ;;
@@ -61,18 +73,18 @@ for selection in rpc,metrics orm cache queue schedule; do
       schedule)
         [[ -e modules/app/queue.go && -e modules/app/schedule.go ]]
         ../hf build .
-        [[ $(HF_CFG__REDIS__ADDR=127.0.0.1:1 ./dist/app schedule:list) == "tick UTC 0 * * * * *" ]]
-        HF_CFG__SCHEDULE__RULE='*/15 * * * * *' ./dist/app schedule:list --json |
+        [[ $(HF_CFG__REDIS__ADDR=127.0.0.1:1 ./dist/app schedule list) == "tick UTC 0 * * * * *" ]]
+        HF_CFG__SCHEDULE__RULE='*/15 * * * * *' ./dist/app schedule list --json |
           python3 -c 'import json,sys; assert json.load(sys.stdin) == [{"name":"tick","zone":"UTC","rule":"*/15 * * * * *"}]'
-        if HF_CFG__SCHEDULE__RULE=invalid ./dist/app schedule:list >fail 2>&1; then exit 1; fi
+        if HF_CFG__SCHEDULE__RULE=invalid ./dist/app schedule list >fail 2>&1; then exit 1; fi
         grep -F "invalid schedule rule" fail
-        if ./dist/app schedule:list --once >fail 2>&1; then exit 1; fi
-        grep -F "usage: schedule:list" fail
+        if ./dist/app schedule list --once >fail 2>&1; then exit 1; fi
+        grep -F "usage: schedule list" fail
         ;;
     esac
     ../hf check .
     go test -mod=readonly -race -count=1 ./...
-    go run -mod=readonly . app:info
+    go run -mod=readonly . app info
   )
 done
 for pair in '--with typo' '--with rpc,rpc' '--preset fake' '--preset orders --with queue' '--require invalid';do
@@ -100,8 +112,8 @@ HF_ENV=missing ./dist/app --help --json > "$work/built.json"
 cmp "$work/built.json" "$work/discovered.json"
 (cd modules/app && HF_ENV=missing ../../../hf run --help --json) > "$work/run.json"
 cmp "$work/built.json" "$work/run.json"
-[[ $(../hf run app:info) == "name=app-local env=local features=http,rpc,orm,cache,queue,schedule,metrics" ]]
+[[ $(../hf run app info) == "name=app-local env=local features=http,rpc,orm,cache,queue,schedule,metrics" ]]
 (cd dist && sha256sum -c SHA256SUMS)
 go test -mod=readonly -race -count=1 ./...
-[[ $(go run -mod=readonly . app:info) == "name=app-local env=local features=http,rpc,orm,cache,queue,schedule,metrics" ]]
+[[ $(go run -mod=readonly . app info) == "name=app-local env=local features=http,rpc,orm,cache,queue,schedule,metrics" ]]
 echo "pinned service without replace, absent framework packages cannot silently upgrade"

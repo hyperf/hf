@@ -28,6 +28,11 @@ func TestInvalidScaffold(t *testing.T) {
 			}
 		}
 	}
+	for _, name := range []string{"reports:show", "reports ../show", "reports --help", "serve show", "reports  show", "reports show\n"} {
+		if err := run([]string{"make", "command", name, t.TempDir()}); err == nil || !strings.Contains(err.Error(), "invalid module name") {
+			t.Fatalf("accepted invalid command %q: %v", name, err)
+		}
+	}
 }
 
 func TestProjectWorkflow(t *testing.T) {

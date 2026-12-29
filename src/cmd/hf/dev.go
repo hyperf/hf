@@ -29,9 +29,9 @@ func parseDevRoles(args []string) ([]string, error) {
 	roles := strings.Split(args[1], ",")
 	for i, name := range roles {
 		switch name {
-		case "jobs:run", "jobs:work", "schedule", "worker":
+		case "jobs run", "jobs work", "schedule", "worker":
 		default:
-			return nil, errors.New("hf dev: --with accepts only jobs:run, jobs:work, schedule and worker")
+			return nil, errors.New(`hf dev: --with accepts only "jobs run", "jobs work", schedule and worker`)
 		}
 		if slices.Contains(roles[:i], name) {
 			return nil, fmt.Errorf("hf dev: duplicate command %q", name)
@@ -144,7 +144,7 @@ func (g *devGroup) launch(root string, roles []string) {
 	exe := filepath.Join(g.dir, appFilename())
 	for _, name := range append([]string{"serve"}, roles...) {
 		g.start(name, func(stop <-chan os.Signal) error {
-			cmd := exec.Command(exe, name)
+			cmd := exec.Command(exe, strings.Fields(name)...)
 			cmd.Dir = root
 			cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 			// No child owns the terminal. Each gets its own signal group on Unix.

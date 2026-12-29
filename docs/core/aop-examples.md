@@ -955,7 +955,7 @@ func TestPointAdviceDirectly(t *testing.T) {
 
 ~~~sh
 # 运行带 AOP 织入的应用或命令
-hf go run . catalog:read 42
+hf go run . catalog read 42
 
 # 运行带 AOP 织入的单元测试（支持 -race、-cover、-tags、-count、-run 等标准参数）
 hf go test -race -count=1 ./...

@@ -32,8 +32,10 @@ PY
 ../hf generate .
 ../hf check .
 ../hf explain 'GET /status/{name}'
+../hf help --app service greeting --dir . | grep -Fx 'Usage: app service greeting TEXT'
+(cd modules/service_greeting && ../../../hf help --app service greeting) | grep -Fx 'Usage: app service greeting TEXT'
 go test -mod=readonly -race -count=1 ./...
-[[ $(go run . service:greeting 你好) == command:greeting:你好 ]]
-[[ $(HF_CFG__SERVICES__GREETING__PREFIX=welcome go run . service:greeting 你好) == command:welcome:你好 ]]
-[[ $(go run . notice:send) == audit,notify ]]
+[[ $(go run . service greeting 你好) == command:greeting:你好 ]]
+[[ $(HF_CFG__SERVICES__GREETING__PREFIX=welcome go run . service greeting 你好) == command:welcome:你好 ]]
+[[ $(go run . notice send) == audit,notify ]]
 echo 'Guide: greeting, status route, application test and event listeners passed'

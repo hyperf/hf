@@ -75,8 +75,11 @@ func readCommandHelp(name string, doc *ast.CommentGroup, consumed map[*ast.Comme
 		if value == "" {
 			return h, fmt.Errorf("empty %s", tag)
 		}
-		if tag != "//hf:summary" && strings.Fields(value)[0] != name {
-			return h, fmt.Errorf("%s must start with command name %q", tag, name)
+		if tag != "//hf:summary" {
+			words, prefix := strings.Fields(value), strings.Fields(name)
+			if len(words) < len(prefix) || !slices.Equal(words[:len(prefix)], prefix) {
+				return h, fmt.Errorf("%s must start with command name %q", tag, name)
+			}
 		}
 		*dst = value
 	}

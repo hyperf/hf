@@ -63,12 +63,12 @@ func(s *Service) render(_ context.Context,in *Invocation)(string,error){
  return "{{name}}:"+in.Value,nil
 }
 
-//hyperf:command component:{{name}}
+//hyperf:command component {{name}}
 //hf:summary Validate a value and prefix it with the component name.
-//hf:usage component:{{name}} VALUE
-//hf:example component:{{name}} hello
+//hf:usage component {{name}} VALUE
+//hf:example component {{name}} hello
 func Run(ctx context.Context,args []string,r Renderer,in *Invocation)(string,error){
- if len(args)!=1{return "",errors.New("usage: component:{{name}} VALUE")}
+ if len(args)!=1{return "",errors.New("usage: component {{name}} VALUE")}
  in.Value=args[0]
  return r.Render(ctx,in)
 }

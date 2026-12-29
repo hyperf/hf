@@ -43,7 +43,7 @@ func Register(lc *kernel.Lifecycle, idx *Index) error {
 	})
 }
 
-//hyperf:command search:title
+//hyperf:command search title
 func Title(_ context.Context, args []string, idx *Index) (string, error) {
 	if len(args) != 1 {
 		return "", errors.New("expected one ID")
@@ -61,8 +61,8 @@ func Title(_ context.Context, args []string, idx *Index) (string, error) {
 ~~~sh
 hf generate .
 hf check .
-go run . search:title 42
-go run . search:title missing
+go run . search title 42
+go run . search title missing
 ~~~
 
 第一条命令输出 `Go services`。第二条命令报错 `unknown ID`，退出码非零。两次都能看到索引就绪和释放日志。示例只在启动和关闭时修改映射，命令执行期间可以并发读取。

@@ -63,12 +63,12 @@ func(s *Service)Execute(ctx context.Context,call *Call,in Input)(Output,error){
  return Output{Value:string(call.Info.Kind)+":"+s.settings.Prefix+":"+in.Text},nil
 }
 
-//hyperf:command service:{{name}}
+//hyperf:command service {{name}}
 //hf:summary Process nonblank text and print the service response.
-//hf:usage service:{{name}} TEXT
-//hf:example service:{{name}} hello
+//hf:usage service {{name}} TEXT
+//hf:example service {{name}} hello
 func Command(ctx context.Context,args []string,p Processor,call *Call)(string,error){
- if len(args)!=1{return "",errors.New("usage: service:{{name}} TEXT")}
+ if len(args)!=1{return "",errors.New("usage: service {{name}} TEXT")}
  out,err:=p.Execute(ctx,call,Input{Text:args[0]})
  return out.Value,err
 }
@@ -92,13 +92,13 @@ func RPC(ctx context.Context,in Input,p Processor,call *Call)(Output,error){
 
 var validID=regexp.MustCompile("^[a-z0-9][a-z0-9_-]{0,95}$")
 
-//hyperf:command job:{{name}}
+//hyperf:command job {{name}}
 //hf:summary Encode up to 16 KiB of text as a JSON job message for the service.
-//hf:usage job:{{name}} ID TEXT
-//hf:example job:{{name}} order-1 hello
+//hf:usage job {{name}} ID TEXT
+//hf:example job {{name}} order-1 hello
 func Encode(_ context.Context,args []string)(string,error){
  if len(args)!=2||!validID.MatchString(args[0])||!utf8.ValidString(args[1])||len(args[1])>16384{
-  return "",errors.New("usage: job:{{name}} ID TEXT")
+  return "",errors.New("usage: job {{name}} ID TEXT")
  }
  m,err:=queue.NewMessage(args[0],Name,Input{Text:args[1]})
  if err!=nil{return "",err}

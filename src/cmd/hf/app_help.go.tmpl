@@ -1,118 +1,30 @@
-package main
 
-import (
-	"encoding/json"
-	"fmt"
-	"os"
-	"path/filepath"
-)
-
-// Only present in an hf build executable. Handle help before the application's
-// main function calls wired.Build, even for projects using an older runtime.
+// Only hf-built executables have this hook. Resolve offline queries before
+// main calls wired.Build, without requiring a specific framework version.
 func init() {
-	if len(os.Args) < 2 {
+	if len(hfos.Args) < 2 {
 		return
 	}
-	args := os.Args[1:]
-	app := filepath.Base(os.Args[0])
-	isHelp := func(arg string) bool { return arg == "-h" || arg == "--help" }
-	printJSON := func(value any) {
-		if err := json.NewEncoder(os.Stdout).Encode(value); err != nil {
-			fmt.Fprintln(os.Stderr, err)
-			os.Exit(1)
-		}
-		os.Exit(0)
-	}
-	{{- if .ShowRoutes }}
-	if args[0] == "describe:routes" && !(len(args) == 2 && isHelp(args[1])) {
-		if len(args) > 2 || len(args) == 2 && args[1] != "--json" {
-			fmt.Fprintf(os.Stderr, "Usage: %s describe:routes [--json]\n", app)
-			os.Exit(1)
-		}
-		// Only the public method and path, never source or provider metadata.
-		routes := []struct {
-			Method string `json:"method"`
-			Path   string `json:"path"`
-		}{
+	q := hfQuery{
+		Commands: []hfCommand{
+			{{- range .Commands }}
+			{ {{printf "%q" .Name}}, {{printf "%q" .Summary}}, {{printf "%q" .Usage}}, {{printf "%q" .Example}}, {{.Builtin}} },
+			{{- end }}
+		},
+		Routes: []hfRoute{
 			{{- range .Routes }}
 			{ {{printf "%q" .Method}}, {{printf "%q" .Path}} },
 			{{- end }}
-		}
-		if len(args) == 2 {
-			printJSON(routes)
-		}
-		for _, route := range routes {
-			fmt.Println(route.Method, route.Path)
-		}
-		os.Exit(0)
+		},
 	}
-	{{- end }}
-	jsonHelp := len(args) == 2 && isHelp(args[0]) && args[1] == "--json"
-	flag := args[len(args)-1]
-	if !jsonHelp && (!isHelp(flag) || len(args) > 3 || len(args) == 3 && args[1] != "--") {
-		return
+	v := hfBuildVersion{Version: {{printf "%q" .Version}}, Commit: {{printf "%q" .Commit}}, CLI: {{printf "%q" .CLI}}}
+	argv, err := q.dispatch(hfos.Stdout, hfos.Args, v, {{.Legacy}})
+	if err != nil {
+		hffmt.Fprintln(hfos.Stderr, err)
+		hfos.Exit(1)
 	}
-
-	type command struct {
-		Name    string `json:"name"`
-		Summary string `json:"summary,omitempty"`
-		Usage   string `json:"usage"`
-		Example string `json:"example,omitempty"`
+	if argv == nil {
+		hfos.Exit(0)
 	}
-	commands := []command{
-		{{- range .Commands }}
-		{ {{printf "%q" .Name}}, {{printf "%q" .Summary}}, {{printf "%q" .Usage}}, {{printf "%q" .Example}} },
-		{{- end }}
-	}
-	if jsonHelp {
-		printJSON(struct{ Commands []command `json:"commands"` }{commands})
-	}
-	if len(args) == 1 {
-		fmt.Printf("Usage:\n  %s [serve [address]]\n  %s COMMAND [ARG...]\n  %s --help [--json]\n\n", app, app, app)
-		fmt.Println("Commands:")
-		for _, c := range commands {
-			name := c.Name
-			if name == "serve" {
-				name = c.Usage
-			}
-			if c.Summary == "" {
-				fmt.Println("  " + name)
-			} else {
-				fmt.Printf("  %-20s  %s\n", name, c.Summary)
-			}
-		}
-		fmt.Printf("\nRun %s COMMAND --help or %s COMMAND -h for details.\n", app, app)
-		os.Exit(0)
-	}
-	for _, c := range commands {
-		if c.Name != args[0] {
-			continue
-		}
-		if len(args) == 3 {
-			// Only application commands accept a literal help flag.
-			if c.Name != "serve" {
-				os.Args = []string{os.Args[0], c.Name, flag}
-			}
-			return
-		}
-		if c.Summary != "" {
-			fmt.Println(c.Summary)
-			fmt.Println()
-		}
-		fmt.Printf("Usage: %s %s\n", app, c.Usage)
-		if c.Name == "serve" {
-			fmt.Println("Address precedence: explicit host:port, HF_HTTP_ADDR, http.addr, then 127.0.0.1:19503.")
-		}
-		if c.Example != "" {
-			fmt.Printf("Example: %s %s\n", app, c.Example)
-		}
-		if c.Name != "serve" {{if .ShowRoutes}}&& c.Name != "describe:routes"{{end}} {
-			fmt.Printf("\nPass a literal help flag: %s %s -- --help or %s %s -- -h\n", app, c.Name, app, c.Name)
-		}
-		os.Exit(0)
-	}
-	if len(args) == 2 {
-		fmt.Fprintf(os.Stderr, "unknown command %q\nRun %s --help to list commands.\n", args[0], app)
-		os.Exit(1)
-	}
+	hfos.Args = argv
 }

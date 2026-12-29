@@ -50,7 +50,7 @@ var fields = []validation.Field{
 	}},
 }
 
-//hyperf:command orders:check
+//hyperf:command orders check
 func Check(_ context.Context, args []string) (string, error) {
 	if len(args) != 1 {
 		return "", errors.New("expected one JSON object")
@@ -83,8 +83,8 @@ func Check(_ context.Context, args []string) (string, error) {
 ~~~sh
 hf generate .
 hf check .
-go run . orders:check '{"lines":[{"sku":"A7","qty":2,"delivery":"pickup"}]}'
-go run . orders:check '{"lines":[{"sku":"B2","qty":0,"delivery":"ship"}]}'
+go run . orders check '{"lines":[{"sku":"A7","qty":2,"delivery":"pickup"}]}'
+go run . orders check '{"lines":[{"sku":"B2","qty":0,"delivery":"ship"}]}'
 ~~~
 
 第一条业务命令输出 `ok`。第二条命令报错 `invalid order: lines.0.qty=positive lines.0.address=required_if` 并以非零状态退出。将数量改成字符串 `"2"` 会得到 `integer` 错误，因为字符串和整数的类型不同。

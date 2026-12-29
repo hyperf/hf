@@ -40,7 +40,7 @@ func productModel() (orm.Model[models.Product, uint64], error) {
     })
 }
 
-//hyperf:command products:add
+//hyperf:command products add
 func AddProduct(ctx context.Context, _ []string, db *sql.DB) (string, error) {
     products, err := productModel()
     if err != nil {
@@ -57,12 +57,12 @@ func AddProduct(ctx context.Context, _ []string, db *sql.DB) (string, error) {
 }
 ~~~
 
-在空的开发表中运行一次以下命令。再次运行 `products:add` 会遇到重复主键。实际应用应分配唯一编号，并根据[事务结果](database.md)决定是否重试。
+在空的开发表中运行一次以下命令。再次运行 `products add` 会遇到重复主键。实际应用应分配唯一编号，并根据[事务结果](database.md)决定是否重试。
 
 ~~~bash
 hf generate .
-go run . products:add
-go run . products:list
+go run . products add
+go run . products list
 ~~~
 
 `products.Find(ctx, db, 42)` 可按主键读取。`products.Delete(ctx, tx, 42)` 会写入删除时间，普通 `Find` 返回 `sql.ErrNoRows`，`List` 在分页前过滤已删除行。需要查看历史数据时调用 `products.WithDeleted().Find(ctx, db, 42)`。恢复操作使用 `products.Restore(ctx, tx, 42)`，在事务内执行。省略全部三个软删除选项时，`Delete` 会物理删除记录。

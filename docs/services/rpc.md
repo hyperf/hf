@@ -23,7 +23,7 @@ hf build .
 在另一终端进入 `api` 目录。第一条命令通过生成的客户端发起调用，第二条展示实际请求格式。
 
 ~~~bash
-./dist/app rpc:billing http://127.0.0.1:19504/rpc '深圳 42'
+./dist/app rpc billing http://127.0.0.1:19504/rpc '深圳 42'
 curl -sS http://127.0.0.1:19504/rpc \
   -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","method":"/greeting/run","id":1,"params":{"text":"你好"}}'
@@ -85,7 +85,7 @@ curl -sS http://127.0.0.1:19504/rpc \
 
 ## 超时与错误
 
-`rpc.Client.Next` 每次尝试都要返回可信的完整端点，可连接[动态节点池](discovery.md)。生成的 `rpc:billing` 客户端默认只尝试一次，超时为 2 秒。`rpc.Invoke` 的最后一个参数表示操作是否幂等，只有能够安全重试时才传 `true`。重试次数通过 `client.Policy.Attempts` 设置，包含第一次尝试。多次尝试和退避共用同一个时间预算。
+`rpc.Client.Next` 每次尝试都要返回可信的完整端点，可连接[动态节点池](discovery.md)。生成的 `rpc billing` 客户端默认只尝试一次，超时为 2 秒。`rpc.Invoke` 的最后一个参数表示操作是否幂等，只有能够安全重试时才传 `true`。重试次数通过 `client.Policy.Attempts` 设置，包含第一次尝试。多次尝试和退避共用同一个时间预算。
 
 | 看到的结果 | 应检查的内容 |
 | --- | --- |

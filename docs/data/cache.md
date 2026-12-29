@@ -92,7 +92,7 @@ func titleKey(id uint64) string {
     return fmt.Sprintf("product-title:v1:%d", id)
 }
 
-//hyperf:command products:title
+//hyperf:command products title
 func ProductTitle(ctx context.Context, _ []string, db *sql.DB, store *cache.Store) (string, error) {
     products, err := productModel()
     if err != nil {
@@ -143,10 +143,10 @@ import (
     "github.com/hyperf/hf/src/data"
 )
 
-//hyperf:command products:rename
+//hyperf:command products rename
 func ChangeTitle(ctx context.Context, args []string, db *sql.DB, store *cache.Store) (string, error) {
     if len(args) != 1 || args[0] == "" {
-        return "", errors.New("usage: products:rename TITLE")
+        return "", errors.New("usage: products rename TITLE")
     }
     products, err := productModel()
     if err != nil {
@@ -179,9 +179,9 @@ func ChangeTitle(ctx context.Context, args []string, db *sql.DB, store *cache.St
 
 ~~~bash
 hf generate .
-go run . products:title
-go run . products:rename 青瓷杯
-go run . products:title
+go run . products title
+go run . products rename 青瓷杯
+go run . products title
 ~~~
 
 数据库提交与 Redis 删除之间存在时间窗口。如果命令报错且状态为 `committed`，数据库已更新，需补偿缓存删除。状态为 `unknown` 时先向主库核实结果。线上应用需让修改、软删除和恢复等所有写入路径执行相同的失效处理，例如集中到 `orm.Options.AfterCommit`。提交回调在进程退出时可能丢失，强一致读取应直接访问主库。

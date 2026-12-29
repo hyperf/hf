@@ -38,7 +38,7 @@ var toolCommands = []toolCommand{
 	{"describe routes", "hf describe routes [--method METHOD] [--path PREFIX] [--json] [DIR]"},
 	{"dev", devUsage},
 	{"doctor", "hf doctor [--json] [DIR]\nhf doctor --system [--json]"},
-	{"explain", `hf explain COMMAND|SYMBOL|"METHOD /path"|"rpc METHOD"|"job NAME"|"options PATH" [DIR]`},
+	{"explain", `hf explain COMMAND|"command NAME"|SYMBOL|"METHOD /path"|"rpc METHOD"|"job NAME"|"options PATH" [DIR]`},
 	{"generate", "hf generate [DIR]"},
 	{"go", "hf go <build|run|test> [ARG...]"},
 	{"help", "hf help"},
@@ -67,7 +67,7 @@ var toolCommands = []toolCommand{
 	{"skills update", skillsUpdateUsage},
 	{"update", updateUsage},
 	{"upgrade", "hf upgrade --plan [--json] [DIR]"},
-	{"version", "hf version"},
+	{"version", "hf version [--json]"},
 	{"watch", "hf watch DIR -- COMMAND [ARG...]"},
 	{"weave", "hf weave [PACKAGE]"},
 	{"weave-check", "hf weave-check [PACKAGE]"},
@@ -97,19 +97,30 @@ func listTools(w io.Writer, args []string) error {
 const (
 	appListUsage  = "hf list --app [--json] [DIR]"
 	toolHelpUsage = "hf help COMMAND [SUBCOMMAND]"
-	appHelpUsage  = "hf help --app NAME [DIR]"
+	appHelpUsage  = "hf help --app COMMAND [SUBCOMMAND ...] [--dir DIR]"
 )
+
+// Only canonical paths and their groups own a trailing help flag.
+func toolHelpPath(words []string) bool {
+	for _, cmd := range toolCommands {
+		path := strings.Fields(cmd.Name)
+		if len(words) <= len(path) && slices.Equal(path[:len(words)], words) {
+			return true
+		}
+	}
+	return false
+}
 
 func writeHelp(w io.Writer, args []string) error {
 	if len(args) == 0 {
 		_, err := fmt.Fprintln(w, strings.Join([]string{usage, toolHelpUsage, appListUsage, appHelpUsage}, "\n"))
 		return err
 	}
+	if slices.Equal(args, []string{"--json"}) {
+		return listTools(w, args)
+	}
 	if args[0] == "--app" {
-		if len(args) < 2 || args[1] == "" || strings.HasPrefix(args[1], "-") {
-			return errors.New("usage: " + appHelpUsage)
-		}
-		return helpApplication(w, args[1], args[2:])
+		return helpApplication(w, args[1:])
 	}
 	for _, cmd := range toolCommands {
 		if !slices.Equal(strings.Fields(cmd.Name), args) {
@@ -121,10 +132,12 @@ func writeHelp(w io.Writer, args []string) error {
 			text += "\n" + toolHelpUsage + "\n" + appHelpUsage
 		case "list":
 			text += "\n" + appListUsage
+		case "update":
+			text += "\n" + updateHelp
 		case "build":
-			text += "\n\nCheck the assembly and build dist/app and dist/SHA256SUMS. Move an existing dist/ aside first."
+			text += "\n\nCheck the assembly and build dist/app and dist/SHA256SUMS. Move an existing dist/ aside first. Set HF_APP_VERSION and HF_APP_COMMIT to stamp public release identifiers."
 		case "dev":
-			text += "\n\nWatch source and configuration, rebuild and serve HTTP. Optionally select jobs:run, jobs:work, schedule or worker with --with NAME[,NAME...]."
+			text += "\n\nWatch source and configuration, rebuild and serve HTTP. Optionally select jobs run, jobs work, schedule or worker, e.g. hf dev --with \"jobs run,worker\"."
 		case "skills":
 			text += "\n" + skillsInstallUsage + "\n" + skillsUpdateUsage + "\n" + skillsUninstallUsage +
 				"\n\nInspect the current project or use -g for your account. Use --agent claude for .claude/skills instead of .agents/skills."
@@ -134,11 +147,25 @@ func writeHelp(w io.Writer, args []string) error {
 			text += "\n\nCheck or update skills independently of the hf executable. --rollback restores the previous local copy."
 		case "skills uninstall":
 			text += "\n\nRemove unmodified managed files only. Resolve local edits first."
+		case "make command":
+			text += "\n\nQuote a multi-word name, e.g. hf make command \"report daily\"."
 		case "make api":
 			text += "\n\nGenerate an in-memory notebook API and refresh the assembly."
 		}
 		_, err := fmt.Fprintln(w, text)
 		return err
+	}
+	if len(args) == 1 {
+		var group []string
+		for _, cmd := range toolCommands {
+			if strings.HasPrefix(cmd.Name, args[0]+" ") {
+				group = append(group, cmd.Usage)
+			}
+		}
+		if len(group) > 0 {
+			_, err := fmt.Fprintln(w, strings.Join(group, "\n"))
+			return err
+		}
 	}
 	return fmt.Errorf("unknown tool command %q\nRun hf list to list tool commands.", strings.Join(args, " "))
 }

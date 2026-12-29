@@ -8,9 +8,9 @@ is for a trusted development environment and includes no access control.
 hf doctor .
 hf describe routes
 go test -mod=readonly ./...
-go run . app:info
+hf run app info
 [[if .ORM]]# Set HF_CFG__DATABASE__DSN for your own isolated MySQL database.
-go run . catalog:migrate
+hf run catalog migrate
 [[end]]go run . serve 127.0.0.1:19503
 ~~~
 
@@ -19,18 +19,18 @@ go run . catalog:migrate
 - `POST /rpc` accepts JSON-RPC 2.0 methods `/app/ping` with `{}`[[if .ORM]] and `/catalog/find` with `{"id":"7"}`[[end]].[[end]][[if .Redis]]
 - Configure `HF_CFG__REDIS__ADDR`, optional `HF_CFG__REDIS__PASSWORD` and an isolated `HF_CFG__REDIS__PREFIX` (1–64 alphanumeric, underscore or dash).[[end]][[if .Queue]]
 - Start `go run . worker` separately. `POST /jobs/demo` with `{"value":"go"}`, then poll `GET /jobs/demo`.[[if .ORM]] `POST /items/7/jobs` schedules the stored name as `item-7`.[[end]][[end]][[if .Schedule]]
-- Inspect `go run . schedule:list` without dispatching. Run `go run . schedule` for UTC cron or `go run . schedule --once` to queue the current second immediately.[[end]][[if .Metrics]]
+- Inspect `hf run schedule list` without dispatching. Run `go run . schedule` for UTC cron or `go run . schedule --once` to queue the current second immediately.[[end]][[if .Metrics]]
 - `GET /metrics` exposes the HTTP process's counters. [[if not .Sentry]]Each process logs spans to stderr.[[end]][[end]][[if .Sentry]]
 - Sentry is off by default. Configure `HF_CFG__SENTRY__DSN`, `HF_CFG__SENTRY__ENVIRONMENT`, `HF_CFG__SENTRY__RELEASE` and `HF_CFG__SENTRY__ENABLED=true` at runtime. Mount a trusted CA bundle for HTTPS in minimal images.[[end]]
 
 Use `hf make service greeting` to add a typed service with HTTP, RPC, command and job handlers.[[if .Queue]]
-Use `jobs:publish` and `jobs:work` for registered jobs. They use a separate stream from `worker`.
-For durable retries, pipe a message to `jobs:dispatch` and run `jobs:run`. Check
-`jobs:stats`, `jobs:dead` and `jobs:status ID` before `jobs:replay ID GENERATION`.[[end]]
+Use `jobs publish` and `jobs work` for registered jobs. They use a separate stream from `worker`.
+For durable retries, pipe a message to `jobs dispatch` and run `jobs run`. Check
+`jobs stats`, `jobs dead` and `jobs status ID` before `jobs replay ID GENERATION`.[[end]]
 
 Run `hf generate .` after editing declarations. `HF_ENV` selects local (default),
 test, prod or production. Mount both app.json and the selected profile.
-Only production supports `./dist/app app:preflight`. It checks readiness
+Only production supports `./dist/app app preflight`. It checks readiness
 and exits without listening for HTTP requests. Supply credentials at
 runtime, never in source or in Docker build arguments.
 
@@ -38,16 +38,19 @@ runtime, never in source or in Docker build arguments.
 # Linux, native architecture, with a new dist directory
 CGO_ENABLED=0 hf build .
 ./dist/app --help
-./dist/app describe:routes --json
+./dist/app list --json
+./dist/app version --json
+./dist/app describe routes --json
 ./dist/app serve -h
-./dist/app app:info --help
+./dist/app help app info
 (cd dist && sha256sum -c SHA256SUMS)
 docker build -t hf-service .
-docker run --rm -v "$PWD/config:/config:ro" hf-service app:info
+docker run --rm -v "$PWD/config:/config:ro" hf-service app info
 ~~~
 
-Use `hf list` for development tools and `./dist/app --help --json` for the
-commands in this build. Built-in route queries show declared HTTP routes only.
+Use `hf list` for development tools and `./dist/app list` for the commands in
+this build. Set `HF_APP_VERSION` and `HF_APP_COMMIT` before building to include
+public release identifiers. Built-in route queries show declared HTTP routes only.
 To pass a literal help flag to a business command, use `COMMAND -- --help`.
 Move an existing `dist/` aside before rebuilding.
 
@@ -60,7 +63,7 @@ For an explicitly configured deployment, select `HF_ENV=production`, provide
 Set `HF_CFG__REDIS__ADDR` and an isolated `HF_CFG__REDIS__PREFIX`.[[end]][[if or .Redis .DB]]
 Mount the single-line files named in `config/production.json` outside the project.
 Set `HF_SECRETS_DIR` to that absolute directory. Leave secret placeholders empty.[[end]]
-Run `./dist/app app:preflight` before serving traffic.[[if .ORM]] Migrate the catalog
+Run `./dist/app app preflight` before serving traffic.[[if .ORM]] Migrate the catalog
 separately before preflight.[[end]] Match the supervisor timeout to termination_grace.
 On SIGTERM the HTTP process rejects new work during drain_delay, then closes
 the listener and waits up to shutdown.grace for active requests.

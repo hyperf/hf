@@ -131,6 +131,9 @@ func PID(_ *http.Request) (web.Response, error) {
 		want string
 	}{
 		{"application help", []string{"run", "--help"}, "ping"},
+		{"grouped command", []string{"run", "app", "info"}, "name=app"},
+		{"grouped help", []string{"run", "help", "app", "info"}, "app app info"},
+		{"filtered routes", []string{"run", "describe", "routes", "--path", "/healthz"}, "GET /healthz"},
 		{"serve help", []string{"run", "serve", "-h"}, "serve [address]"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

@@ -62,7 +62,7 @@ func TestM17FourEntries(t *testing.T) {
 			text := fmt.Sprintf("entry-%d", i)
 			ctx := t.Context()
 			want := func(kind string) string { return kind + ":green:" + text }
-			result, err := a.Call(ctx, "service:greeting", text)
+			result, err := a.Call(ctx, "service greeting", text)
 			if err != nil || result != want("command") {
 				t.Error(result, err)
 			}
@@ -79,7 +79,7 @@ func TestM17FourEntries(t *testing.T) {
 			if w.Code != http.StatusOK || json.Unmarshal(w.Body.Bytes(), &reply) != nil || reply.ID != i || reply.Result.Value != want("rpc") {
 				t.Error(w.Code, w.Body)
 			}
-			payload, err := a.Call(ctx, "job:greeting", text, text)
+			payload, err := a.Call(ctx, "job greeting", text, text)
 			if err != nil {
 				t.Error(err)
 				return
@@ -109,7 +109,7 @@ func TestM17FourEntries(t *testing.T) {
 	if json.Unmarshal(w.Body.Bytes(), &reply) != nil || reply.Failure == nil || reply.Failure.Code != rpc.InvalidParams {
 		t.Fatal(w.Body)
 	}
-	if _, err = a.Call(t.Context(), "service:greeting", ""); !errors.Is(err, greeting.ErrInvalid) {
+	if _, err = a.Call(t.Context(), "service greeting", ""); !errors.Is(err, greeting.ErrInvalid) {
 		t.Fatal(err)
 	}
 	bad, _ := queue.NewMessage("invalid", "greeting", greeting.Input{})
@@ -118,7 +118,7 @@ func TestM17FourEntries(t *testing.T) {
 	}
 	cancelled, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err = a.Call(cancelled, "service:greeting", "ok"); !errors.Is(err, context.Canceled) {
+	if _, err = a.Call(cancelled, "service greeting", "ok"); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 	t.Log("invalid input mapped to HTTP 422, RPC -32602, CLI sentinel and permanent job error")

@@ -39,7 +39,7 @@ func TestModuleGenerators(t *testing.T) {
 	conflict := filepath.Join(root, "modules", "app", "conflict.go")
 	must(os.WriteFile(conflict, []byte(`package app
 import "context"
-//hyperf:command app:info
+//hyperf:command app info
 func Conflict(context.Context, []string) (string, error) { return "", nil }
 `), 0600))
 	if err := run([]string{"make", "aspect", "note", root}); err == nil || !strings.Contains(err.Error(), "duplicate command") {
@@ -52,6 +52,16 @@ func Conflict(context.Context, []string) (string, error) { return "", nil }
 		t.Fatal("failed generation changed assembly")
 	}
 	must(os.Remove(conflict))
+
+	must(run([]string{"make", "command", "reports show", root}))
+	const report = "modules/command_reports_show/entry.go"
+	src := read(report)
+	if !bytes.Contains(src, []byte("//hyperf:command reports show\n")) || !bytes.Contains(src, []byte("//hf:usage reports show TEXT\n")) {
+		t.Fatalf("missing command or usage in %s", src)
+	}
+	if err := run([]string{"make", "command", "reports_show", root}); !errors.Is(err, os.ErrExist) || !bytes.Equal(src, read(report)) {
+		t.Fatalf("package collision changed the existing command or returned %v", err)
+	}
 
 	for _, kind := range []string{"middleware", "listener", "request", "aspect"} {
 		if err := run([]string{"make", kind, "../invalid", root}); err == nil || !strings.Contains(err.Error(), "invalid module name") {
@@ -100,6 +110,9 @@ func TestGeneratedModules(t *testing.T) {
 	app, err := wired.Build()
 	if err != nil { t.Fatal(err) }
 	defer func() { if err := app.Close(); err != nil { t.Error(err) } }()
+	if out, err := app.Call(t.Context(), "reports show", "all"); err != nil || out != "reports show: all" {
+		t.Fatal(out, err)
+	}
 	request := func(text string) *http.Request {
 		r := httptest.NewRequest("POST", "/note", strings.NewReader("{\"text\":\""+text+"\"}"))
 		r.Header.Set("Content-Type", "application/json")

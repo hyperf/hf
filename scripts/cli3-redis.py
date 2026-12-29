@@ -200,12 +200,12 @@ def exercise(hf, work, port, prefix):
         return redis(port, *args)
 
     def enqueue(job_id, durable=False):
-        msg = app("job:probe", job_id, "value-" + job_id)
+        msg = app("job", "probe", job_id, "value-" + job_id)
         check(json.loads(msg)["id"] == job_id, "wrong producer ID")
         if durable:
-            check(json.loads(app("jobs:dispatch", data=msg)) == {"status": "accepted"}, "dispatch")
+            check(json.loads(app("jobs", "dispatch", data=msg)) == {"status": "accepted"}, "dispatch")
         else:
-            check(app("jobs:publish", msg) == "published", "publish")
+            check(app("jobs", "publish", msg) == "published", "publish")
 
     def result(job_id):
         return jobs / "results/probe" / ("job-" + job_id + ".txt")
@@ -242,7 +242,7 @@ def exercise(hf, work, port, prefix):
         check(reg_id == "registered", "unexpected registry entry")
         print("default HTTP only, tasks and durable scheduled, registry unclaimed")
 
-    with dev(hf, project, env, "jobs:run"):
+    with dev(hf, project, env, "jobs run"):
         # This exclusive consumer deletes its ticket in the ACK script.
         # A single job and a single generated stream ID allow exact matching.
         def durable_done():
@@ -254,20 +254,20 @@ def exercise(hf, work, port, prefix):
                     and info["max-deleted-entry-id"] == key and ack(durable, "durable", key) and key)
 
         ticket = wait(durable_done, "durable ACK")
-        status = json.loads(app("jobs:status", "durable"))
+        status = json.loads(app("jobs", "status", "durable"))
         check(status["state"] == "done" and status["attempts"] == 1 and status["generation"] == 0
               and result("durable").read_text() == "VALUE-DURABLE", "durable result")
         queued("tasks", "task")
-        check(not r("XINFO", "GROUPS", registry), "registry consumed by jobs:run")
-        print(f"jobs:run durable id=durable ticket={ticket} attempts=1 ACK+XDEL pending=0")
+        check(not r("XINFO", "GROUPS", registry), "registry consumed by jobs run")
+        print(f"jobs run durable id=durable ticket={ticket} attempts=1 ACK+XDEL pending=0")
     enqueue("durable-idle", durable=True)
 
-    with dev(hf, project, env, "jobs:work"):
+    with dev(hf, project, env, "jobs work"):
         wait(lambda: result(reg_id).exists() and ack(registry, "registry", reg_key), "registry ACK")
         check(result(reg_id).read_text() == "VALUE-REGISTERED", "registry result")
         queued("tasks", "task")
         queued("durable", "durable-idle")
-        print(f"jobs:work registry id={reg_id} entry={reg_key} pending=0")
+        print(f"jobs work registry id={reg_id} entry={reg_key} pending=0")
     enqueue("registry-idle")
     check([job_id for _, job_id in entries(registry)] == [reg_id, "registry-idle"], "registry sentinel")
 

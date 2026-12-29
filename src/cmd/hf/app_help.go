@@ -20,46 +20,70 @@ var appHelpSource string
 
 const appHelpFile = "000_hf_app_help.go"
 
-type appRoute struct {
-	Method string `json:"method"`
-	Path   string `json:"path"`
-}
+//go:embed app_query.go
+var appQuerySource string
 
 type appHelp struct {
-	Commands   []compiler.CommandHelp
-	ShowRoutes bool
-	Routes     []appRoute
+	hfQuery
+	hfBuildVersion
+	Legacy bool
 }
 
 func applicationHelp(plan *compiler.Plan) (appHelp, error) {
-	h := appHelp{Commands: plan.CommandHelp()}
-	for i, c := range h.Commands {
+	h := appHelp{Legacy: !plan.SupportsCommandPaths()}
+	declared := plan.CommandHelp()
+	for _, c := range declared {
 		if c.Usage == "" {
-			h.Commands[i].Usage = c.Name + " [ARG...]"
+			c.Usage = c.Name + " [ARG...]"
 		}
+		h.Commands = append(h.Commands, hfCommand{c.Name, c.Summary, c.Usage, c.Example, false})
 	}
-	routeIndex, exists := slices.BinarySearchFunc(h.Commands, "describe:routes", func(c compiler.CommandHelp, name string) int {
-		return strings.Compare(c.Name, name)
-	})
-	if !exists {
-		routes, err := declaredRoutes(plan)
-		if err != nil {
-			return appHelp{}, err
+	// A project can own a whole argument namespace (e.g. "describe") or
+	// just one leaf. Never steal calls that would reach its handler.
+	for _, c := range []hfCommand{
+		{Name: "describe routes", Summary: "List declared HTTP routes without starting the application.", Usage: "describe routes [--method METHOD] [--path PREFIX] [--json]"},
+		{Name: "help", Summary: "Show application or command help.", Usage: "help [COMMAND ... | --json]"},
+		{Name: "list", Summary: "List application commands.", Usage: "list [--json]"},
+		{Name: "version", Summary: "Show application and build versions.", Usage: "version [--json]"},
+	} {
+		if slices.ContainsFunc(declared, func(d compiler.CommandHelp) bool {
+			return d.Name == c.Name || strings.HasPrefix(c.Name, d.Name+" ")
+		}) {
+			continue
 		}
-		h.ShowRoutes = true
-		for _, r := range routes {
-			h.Routes = append(h.Routes, appRoute{r.Method, r.Path})
+		if c.Name == "describe routes" {
+			routes, err := declaredRoutes(plan)
+			if err != nil {
+				return appHelp{}, err
+			}
+			for _, r := range routes {
+				h.Routes = append(h.Routes, hfRoute{r.Method, r.Path})
+			}
 		}
-		h.Commands = slices.Insert(h.Commands, routeIndex, compiler.CommandHelp{
-			Name: "describe:routes", Summary: "List declared HTTP routes without starting the application.", Usage: "describe:routes [--json]",
-		})
+		c.Builtin = true
+		h.Commands = append(h.Commands, c)
 	}
-	// serve is the default action, ahead of the sorted application commands.
-	h.Commands = slices.Insert(h.Commands, 0, compiler.CommandHelp{
+	slices.SortFunc(h.Commands, func(a, b hfCommand) int { return strings.Compare(a.Name, b.Name) })
+	h.Commands = slices.Insert(h.Commands, 0, hfCommand{
 		Name: "serve", Summary: "Start the HTTP server (default with no arguments).",
-		Usage: "serve [address]", Example: "serve 127.0.0.1:9501",
+		Usage: "serve [address]", Example: "serve 127.0.0.1:9501", Builtin: true,
 	})
 	return h, nil
+}
+
+// Accept only explicitly supplied, public release identifiers. Never read
+// runtime configuration, VCS state or the full build environment into the app.
+func releaseID(key string) (string, error) {
+	value := os.Getenv(key)
+	if value == "" {
+		return "unknown", nil
+	}
+	if len(value) > 128 || strings.IndexFunc(value, func(r rune) bool {
+		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("._+-", r))
+	}) >= 0 {
+		return "", fmt.Errorf("hf build: invalid %s (expected up to 128 letters, digits or ._+-)", key)
+	}
+	return value, nil
 }
 
 // Add one virtual source file to package main. Keep both the backing file and
@@ -67,6 +91,13 @@ func applicationHelp(plan *compiler.Plan) (appHelp, error) {
 func buildExecutable(root, output string, plan *compiler.Plan, usesAOP bool) error {
 	help, err := applicationHelp(plan)
 	if err != nil {
+		return err
+	}
+	help.CLI = cliVersion()
+	if help.Version, err = releaseID("HF_APP_VERSION"); err != nil {
+		return err
+	}
+	if help.Commit, err = releaseID("HF_APP_COMMIT"); err != nil {
 		return err
 	}
 	virtual := filepath.Join(root, appHelpFile)
@@ -100,6 +131,7 @@ func buildExecutable(root, output string, plan *compiler.Plan, usesAOP bool) err
 		return err
 	}
 	var src bytes.Buffer
+	src.WriteString(appQuerySource)
 	if err := t.Execute(&src, help); err != nil {
 		return err
 	}

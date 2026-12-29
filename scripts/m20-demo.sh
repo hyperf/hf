@@ -19,7 +19,7 @@ cp "$root/src/fixtures/m20/orders_test.go.tmpl" orders_test.go
 ../hf generate
 ../hf check
 ../hf doctor
-../hf explain orders:read
+../hf explain 'orders read'
 cp wired/zz_hyperf.gen.go ../original.go
 for bad in 'path=m20..orders' 'path=dependencies.store' 'path=m20 path=orders'; do
   sed "s/path=m20.orders 50/$bad 50/" "$root/src/fixtures/m20/orders.go.tmpl" > modules/orders/orders.go
@@ -32,7 +32,7 @@ cp "$root/src/fixtures/m20/orders.go.tmpl" modules/orders/orders.go
 go test -mod=readonly -race -count=1 -v ./...
 ../hf build .
 (cd dist && sha256sum -c SHA256SUMS)
-./dist/app orders:read > "$work/go.json"
+./dist/app orders read > "$work/go.json"
 if [[ ${M20_PHP:-0} == 1 ]]; then
   home=${HYPERF_PHP_HOME:?}
   mkdir "$work/php"

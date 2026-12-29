@@ -86,6 +86,13 @@ func (p *Plan) UsesProfile() bool {
 	return slices.ContainsFunc(p.Entries, func(a *item) bool { return a.Profile })
 }
 
+// SupportsCommandPaths reports whether the project's runtime can dispatch
+// multi-word command names without compatibility code in the build overlay.
+func (p *Plan) SupportsCommandPaths() bool {
+	kernel := p.loaded[core+"kernel"]
+	return kernel != nil && kernel.Scope().Lookup("ResolveCommand") != nil
+}
+
 func run(root string, args ...string) ([]byte, error) {
 	cmd := exec.Command("go", args...)
 	cmd.Dir = root
@@ -481,9 +488,16 @@ func checkSignature(a *item) error {
 			return fmt.Errorf("route needs METHOD /path and (*http.Request, ...deps) (web.Response,error)")
 		}
 	case "command":
-		if len(a.Arguments) != 1 || a.Arguments[0] == "serve" || p.Len() < 2 || key(p.At(0).Type()) != "context.Context" || key(p.At(1).Type()) != "[]string" || r.Len() != 2 || key(r.At(0).Type()) != "string" || key(r.At(1).Type()) != "error" {
+		if len(a.Arguments) == 0 || a.Arguments[0] == "serve" || p.Len() < 2 || key(p.At(0).Type()) != "context.Context" || key(p.At(1).Type()) != "[]string" || r.Len() != 2 || key(r.At(0).Type()) != "string" || key(r.At(1).Type()) != "error" {
 			return fmt.Errorf("command needs a non-reserved name and (context.Context, []string, ...deps) (string,error)")
 		}
+		for _, word := range a.Arguments {
+			if strings.Contains(word, ":") || strings.HasPrefix(word, "-") {
+				return fmt.Errorf("invalid command word %q (use spaces between words, without colons or leading dashes)", word)
+			}
+		}
+		// Resolution, the manifest and app.Commands all use one canonical key.
+		a.Arguments = []string{strings.Join(a.Arguments, " ")}
 	case "boot":
 		if r.Len() != 1 || key(r.At(0).Type()) != "error" {
 			return fmt.Errorf("boot must return error")

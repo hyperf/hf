@@ -13,7 +13,7 @@ hf new --preset minimal hello example.org/hello
 cd hello
 hf make service greeting
 hf check .
-go run . service:greeting 你好
+go run . service greeting 你好
 ~~~
 
 命令输出 `command:greeting:你好`。其中 `command` 来自调用上下文，`greeting` 是服务配置里的默认前缀，`你好` 是你传入的文本。
@@ -26,13 +26,13 @@ go run . service:greeting 你好
 
 ~~~sh
 hf describe routes --method POST --path /services
-(cd modules/service_greeting && hf help --app service:greeting)
+(cd modules/service_greeting && hf help --app service greeting)
 hf build .
-./dist/app service:greeting --help
-./dist/app describe:routes
+./dist/app service greeting --help
+./dist/app describe routes
 ~~~
 
-第一条命令列出 `POST /services/greeting` 及对应的 Go 函数和位置。构建前后的两次帮助查询都能看到 `service:greeting TEXT`。最后一条显示构建时声明的 HTTP 方法和路径。下文继续用 `go run .` 运行正在编辑的源码。若要更新之前构建的应用，先移走旧 `dist/`，再执行 `hf build .`。
+第一条命令列出 `POST /services/greeting` 及对应的 Go 函数和位置。构建前后的两次帮助查询都能看到 `service greeting TEXT`。最后一条显示构建时声明的 HTTP 方法和路径。下文继续用 `go run .` 运行正在编辑的源码。若要更新之前构建的应用，先移走旧 `dist/`，再执行 `hf build .`。
 
 ## 启动 HTTP 服务
 
@@ -64,7 +64,7 @@ curl -i --json '{"text":"   "}' http://127.0.0.1:9501/services/greeting
 在第一个终端按 Ctrl+C 停止服务。进入 `hello` 根目录，给这一次调用指定配置。
 
 ~~~sh
-HF_CFG__SERVICES__GREETING__PREFIX=welcome go run . service:greeting 你好
+HF_CFG__SERVICES__GREETING__PREFIX=welcome go run . service greeting 你好
 ~~~
 
 这次输出 `command:welcome:你好`。环境变量里的双下划线对应配置路径的层级。更多覆盖方式见[配置](../core/config.md)。

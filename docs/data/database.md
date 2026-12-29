@@ -25,7 +25,7 @@ hf make model Product products id:uint64,category_id:uint64,title:string,deleted
 
 连接串中的 `parseTime=true` 用于扫描 `deleted_at`。`loc=UTC` 设置驱动解析时间时使用的时区，数据库会话时区也应与应用约定一致。示例使用 `local` 环境，必要时可在当前终端设置 `export HF_ENV=local`。
 
-先按[数据库迁移](migrations.md)建立 `products` 表，再运行本页的应用命令。模板自带的 `catalog:migrate` 用于准备另一张表 `hf_catalog`。若要使用模板的 `/readyz`，还需单独初始化它。
+先按[数据库迁移](migrations.md)建立 `products` 表，再运行本页的应用命令。模板自带的 `catalog migrate` 用于准备另一张表 `hf_catalog`。若要使用模板的 `/readyz`，还需单独初始化它。
 
 ## 查询与分页
 
@@ -43,7 +43,7 @@ import (
     "github.com/hyperf/hf/src/database"
 )
 
-//hyperf:command products:list
+//hyperf:command products list
 func ListProducts(ctx context.Context, _ []string, db *sql.DB) (string, error) {
     repo, err := models.ProductRepository()
     if err != nil {
@@ -62,7 +62,7 @@ func ListProducts(ctx context.Context, _ []string, db *sql.DB) (string, error) {
 }
 ~~~
 
-执行 `hf generate .` 和 `go run . products:list`。新表返回 `total=0 rows=[]`。使用[模型示例](orm.md)写入商品后，可再次运行查看标题。直接查询仓储需要显式排除已软删除的行。
+执行 `hf generate .` 和 `go run . products list`。新表返回 `total=0 rows=[]`。使用[模型示例](orm.md)写入商品后，可再次运行查看标题。直接查询仓储需要显式排除已软删除的行。
 
 | 方法 | 约定 |
 | --- | --- |

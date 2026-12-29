@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
@@ -100,5 +101,34 @@ func TestDiscoveryFlags(t *testing.T) {
 		if _, err := discoveryFlags(flag); err == nil {
 			t.Errorf("accepted %q", flag)
 		}
+	}
+}
+
+func TestToolQueryAliases(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("PATH", dir)
+	alias := func(want []string, alternatives ...[]string) string {
+		t.Helper()
+		output := discoveryQuery(t, dir, true, want...)
+		for _, args := range alternatives {
+			if got := discoveryQuery(t, dir, true, args...); got != output {
+				t.Fatalf("%v: %q, want %q", args, got, output)
+			}
+		}
+		return output
+	}
+	alias([]string{"help"}, []string{"--help"}, []string{"-h"})
+	alias([]string{"list", "--json"}, []string{"--help", "--json"}, []string{"-h", "--json"}, []string{"help", "--json"})
+	alias([]string{"help", "serve"}, []string{"serve", "--help"})
+	alias([]string{"help", "describe", "routes"}, []string{"describe", "routes", "--help"}, []string{"describe", "routes", "-h"})
+	alias([]string{"help", "make"}, []string{"make", "-h"})
+	alias([]string{"version"}, []string{"--version"})
+	output := alias([]string{"version", "--json"}, []string{"--version", "--json"})
+	var data map[string]string
+	if json.Unmarshal([]byte(output), &data) != nil || data["application"] != "hf" || data["version"] != cliVersion() || data["go_version"] == "" || data["platform"] == "" {
+		t.Fatal(output)
+	}
+	for _, args := range [][]string{{"version", "bad"}, {"--help", "extra"}, {"--version", "--json", "--json"}, {"describe:routes"}} {
+		discoveryQuery(t, dir, false, args...)
 	}
 }

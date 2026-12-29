@@ -6,7 +6,7 @@
 
 ## 从两个入口验证同一个服务
 
-在应用根目录新建 `greeting_test.go`。
+在应用根目录新建 `greeting_test.go`。在命令行按词传入命令名，例如 `./dist/app service greeting Lin`。测试里用 `app.Call` 时，完整命令名 `"service greeting"` 是一个参数，后面才是业务输入。
 
 ~~~go
 package main
@@ -33,7 +33,7 @@ func TestGreeting(t *testing.T) {
         }
     })
 
-    got, err := app.Call(t.Context(), "service:greeting", "Lin")
+    got, err := app.Call(t.Context(), "service greeting", "Lin")
     if err != nil || got != "command:shop:Lin" {
         t.Fatalf("command = %q, error = %v", got, err)
     }

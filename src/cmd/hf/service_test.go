@@ -75,6 +75,7 @@ func TestM17ServiceRollback(t *testing.T) {
 	for query, want := range map[string][]string{
 		"rpc /greeting/run":         {"RPC [/greeting/run]", "/hfrpc.Server", "scoped example.org/tiny/modules/service_greeting.NewCall"},
 		"job greeting":              {"Job [greeting]", "/hfjobs.Registry", "scoped example.org/tiny/modules/service_greeting.NewCall"},
+		"command job greeting":      {"command example.org/tiny/modules/service_greeting.Encode"},
 		"options services.greeting": {"Options [services.greeting]", "builtin config.Repository"},
 	} {
 		report, err := plan.Explain(query)

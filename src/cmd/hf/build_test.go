@@ -109,7 +109,7 @@ func TestM16BuildProject(t *testing.T) {
 	}
 	// Runtime configuration can change after publication without a rebuild.
 	write("config/prod.json", `{"app":{"name":"deployed"}}`)
-	cmd := exec.CommandContext(t.Context(), filepath.Join(dest, "app"), "app:info")
+	cmd := exec.CommandContext(t.Context(), filepath.Join(dest, "app"), "app", "info")
 	cmd.Dir = t.TempDir()
 	cmd.Env = []string{"HF_ENV=prod", "HF_CONFIG_DIR=" + filepath.Join(root, "config")}
 	if out, err := cmd.CombinedOutput(); err != nil || !bytes.Contains(out, []byte("name=deployed env=prod")) {

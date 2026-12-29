@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 	"time"
 
@@ -26,8 +27,24 @@ func run(args []string) error {
 		}
 		defer os.Setenv(schemaDSN, dsn)
 	}
-	if len(args) == 0 || args[0] == "--help" {
+	if len(args) == 0 {
 		return writeHelp(os.Stdout, nil)
+	}
+	if hfIsHelp(args[0]) {
+		if len(args) == 1 {
+			return writeHelp(os.Stdout, nil)
+		}
+		if len(args) == 2 && args[1] == "--json" {
+			return listTools(os.Stdout, args[1:])
+		}
+		return errors.New(usage)
+	}
+	// Only intercept exact command paths. Arguments of hf run, hf go and
+	// hf watch belong to the child, including literal help flags.
+	if len(args) > 1 && args[0] != "run" && hfIsHelp(args[len(args)-1]) {
+		if command := args[:len(args)-1]; toolHelpPath(command) {
+			return writeHelp(os.Stdout, command)
+		}
 	}
 	switch args[0] {
 	case "aop-tool":
@@ -46,6 +63,9 @@ func run(args []string) error {
 	case "describe":
 		return describe(args[1:])
 	case "version", "--version":
+		if len(args) == 2 && args[1] == "--json" {
+			return json.NewEncoder(os.Stdout).Encode(map[string]string{"application": "hf", "version": cliVersion(), "go_version": runtime.Version(), "platform": runtime.GOOS + "/" + runtime.GOARCH})
+		}
 		if len(args) != 1 {
 			return errors.New(usage)
 		}

@@ -121,7 +121,7 @@ var _ = aop.Bind(
 	aop.Around(policy.VoidLog).WithMetaFunc("meta", func(m aop.Meta) string { return m.Receiver + "." + m.Method }),
 )
 
-//hyperf:command demo:greet
+//hyperf:command demo greet
 //hf:summary Bind and greet users
 func GreetCmd(ctx context.Context, args []string, svc *Service) (string, error) {
 	if len(args) != 1 {
@@ -195,20 +195,20 @@ func TestWoven(t *testing.T) {
 
 	// 4. hf go test, hf go run, and hf run weave, while bare go run leaves source unwoven.
 	runCmd(t, appDir, hfBin, "go", "test", "-race", "-count=1", "./modules/greeter")
-	if got := strings.TrimSpace(runCmd(t, appDir, hfBin, "go", "run", ".", "demo:greet", "  bob  ")); got != "v1:Greet:hi bob|*Service.Pure(ok)" {
+	if got := strings.TrimSpace(runCmd(t, appDir, hfBin, "go", "run", ".", "demo", "greet", "  bob  ")); got != "v1:Greet:hi bob|*Service.Pure(ok)" {
 		t.Fatalf("hf go run = %q", got)
 	}
-	if got := strings.TrimSpace(runCmd(t, appDir, hfBin, "run", "demo:greet", "  dave  ")); got != "v1:Greet:hi dave|*Service.Pure(ok)" {
+	if got := strings.TrimSpace(runCmd(t, appDir, hfBin, "run", "demo", "greet", "  dave  ")); got != "v1:Greet:hi dave|*Service.Pure(ok)" {
 		t.Fatalf("hf run = %q", got)
 	}
-	if got := strings.TrimSpace(runCmd(t, appDir, "go", "run", ".", "demo:greet", "  bob  ")); got != "hi   bob  |ok" {
+	if got := strings.TrimSpace(runCmd(t, appDir, "go", "run", ".", "demo", "greet", "  bob  ")); got != "hi   bob  |ok" {
 		t.Fatalf("bare go run = %q", got)
 	}
 
 	// 5. hf build automatically weaves production dist/app without leaking paths.
 	runCmd(t, appDir, hfBin, "build", ".")
 	distApp := filepath.Join(appDir, "dist", "app")
-	distCmd := exec.CommandContext(t.Context(), distApp, "demo:greet", "  carol  ")
+	distCmd := exec.CommandContext(t.Context(), distApp, "demo", "greet", "  carol  ")
 	distCmd.Dir = t.TempDir()
 	distCmd.Env = append(os.Environ(), "HF_CONFIG_DIR="+filepath.Join(appDir, "config"))
 	distOut, err := distCmd.CombinedOutput()
@@ -231,9 +231,9 @@ func TestWoven(t *testing.T) {
 	for _, flag := range []string{"-toolexec=", "--toolexec=", "--toolexec"} {
 		runCmdFail(t, appDir, hfBin, "conflicting -toolexec", "go", "build", flag, ".")
 	}
-	runCmdFail(t, appDir, hfBin, "usage: hf aop", "aop", "explain", "--help")
+	runCmdFail(t, appDir, hfBin, "usage: hf aop", "aop", "explain", "--invalid")
 	runCmdFail(t, appDir, hfBin, "usage: hf aop", "aop", "bad", "Service.Greet")
-	if got := strings.TrimSpace(runCmd(t, appDir, hfBin, "go", "run", ".", "demo:greet", "-toolexec=ok")); got != "v1:Greet:hi -toolexec=ok|*Service.Pure(ok)" {
+	if got := strings.TrimSpace(runCmd(t, appDir, hfBin, "go", "run", ".", "demo", "greet", "-toolexec=ok")); got != "v1:Greet:hi -toolexec=ok|*Service.Pure(ok)" {
 		t.Fatalf("unexpected output for literal -toolexec arg after run target: %q", got)
 	}
 	runCmd(t, repoRoot, hfBin, "go", "test", "-C", appDir, "-count=1", ".")

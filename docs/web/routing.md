@@ -46,7 +46,7 @@ go run . serve 127.0.0.1:19503
 
 另开终端请求 `curl -i http://127.0.0.1:19503/products/42`。应收到 200，响应包含 `"id":42`。将编号换成 `abc` 会得到 400。`hf explain` 使用声明中的模板路径，实际请求使用具体编号。
 
-`hf describe routes` 适合从路径找到声明位置。若部署目录只有二进制，用 `./dist/app describe:routes --json` 查看构建时的路由清单。两种查询都只覆盖 `//hyperf:route`，下面通过 `web.Router` 在运行时挂载的分组需用实际请求验证。详见[路由筛选与输出](../quick-start/cli.md#查看命令与装配)。
+`hf describe routes` 适合从路径找到声明位置。若部署目录只有二进制，用 `./dist/app describe routes --json` 查看构建时的路由清单。也可加 `--path /products --method GET` 只查该路径及其子路径的 GET 路由。两种查询都只覆盖 `//hyperf:route`，下面通过 `web.Router` 在运行时挂载的分组需用实际请求验证。详见[路由筛选与输出](../quick-start/cli.md#查看命令与装配)。
 
 ## 命名路由和反向生成链接
 

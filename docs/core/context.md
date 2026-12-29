@@ -43,7 +43,7 @@ func NewBuffer(ctx context.Context) (*bytes.Buffer, error) {
 	return new(bytes.Buffer), nil
 }
 
-//hyperf:command report:build
+//hyperf:command report build
 func Build(ctx context.Context, _ []string, buffers *di.Scoped[*bytes.Buffer]) (string, error) {
 	if err := contextx.Set(ctx, "tenant", "demo"); err != nil {
 		return "", err
@@ -77,7 +77,7 @@ func Build(ctx context.Context, _ []string, buffers *di.Scoped[*bytes.Buffer]) (
 ~~~sh
 hf generate .
 hf check .
-go run . report:build
+go run . report build
 ~~~
 
 命令输出 `demo/orders, demo/stock`。将 `[]string{"tenant"}` 改为 `nil` 再运行，两项都会使用 `guest`。任务只能看到明确复制的 `contextx` 键。每个任务写入自己的 `label`，不会覆盖其他任务或父调用的值。

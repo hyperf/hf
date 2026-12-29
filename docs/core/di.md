@@ -35,7 +35,7 @@ type Reader struct {
 	Label    string
 }
 
-//hyperf:command store:shared
+//hyperf:command store shared
 func Shared(_ context.Context, _ []string, r *Reader) (string, error) {
 	return strconv.FormatBool(r.Service == r.Concrete), nil
 }
@@ -46,8 +46,8 @@ func Shared(_ context.Context, _ []string, r *Reader) (string, error) {
 ~~~sh
 hf generate .
 hf check .
-hf explain store:shared
-go run . store:shared
+hf explain 'store shared'
+go run . store shared
 ~~~
 
 命令返回 `true`。装配器从 `NewDefaults` 推断出 `*Defaults` 的提供者，随后把它传给 `NewLocal`。`Reader` 的两个字段都引用这一个 `*Local`，未标记的 `Label` 保留空字符串。命令参数中的 `*Reader` 由框架传入。
@@ -84,7 +84,7 @@ func OpenCatalog() (*os.File, func() error, error) {
 	return f, f.Close, nil
 }
 
-//hyperf:command store:size
+//hyperf:command store size
 func Size(_ context.Context, _ []string, files *di.Lazy[*os.File]) (string, error) {
 	f, err := files.Get()
 	if err != nil {
@@ -98,12 +98,12 @@ func Size(_ context.Context, _ []string, files *di.Lazy[*os.File]) (string, erro
 }
 ~~~
 
-重新运行 `hf generate .`，再执行 `go run . store:size` 即可查看文件字节数。`files.Get()` 的第一次结果会被缓存，包括构造错误。不要直接关闭共享文件。应用结束时，容器按资源获取的逆序清理。某个释放函数返回错误或发生 `panic(error)` 时，其余释放函数仍会执行，调用方可用 `errors.Is` 查找原始错误。
+重新运行 `hf generate .`，再执行 `go run . store size` 即可查看文件字节数。`files.Get()` 的第一次结果会被缓存，包括构造错误。不要直接关闭共享文件。应用结束时，容器按资源获取的逆序清理。某个释放函数返回错误或发生 `panic(error)` 时，其余释放函数仍会执行，调用方可用 `errors.Is` 查找原始错误。
 
 ## 绑定接口和选择实现
 
 - `//hyperf:bind Store` 写在返回具体实现的工厂上。`Store` 应是当前包导出的非泛型、非空接口，也可以是指向此类接口的公开别名。装配器会检查具体类型是否实现了该接口。
-- 若需要两个独立的本地状态，把示例中的声明改为 `//hyperf:bind Store separate`，重新生成后运行 `go run . store:shared`，输出变为 `false`。启动时会为接口和实现各调用一次工厂，两个实例仍共用 `*Defaults`。若工厂主动返回同一指针，独立缓存仍将指向同一对象。连接池等昂贵资源需要共用时保留默认绑定。
+- 若需要两个独立的本地状态，把示例中的声明改为 `//hyperf:bind Store separate`，重新生成后运行 `go run . store shared`，输出变为 `false`。启动时会为接口和实现各调用一次工厂，两个实例仍共用 `*Defaults`。若工厂主动返回同一指针，独立缓存仍将指向同一对象。连接池等昂贵资源需要共用时保留默认绑定。
 - 已显式绑定的接口优先。未绑定时，装配器从可赋值的候选对象中选择优先级最高的一项，默认优先级为 `0`。最高分相同会报歧义，可以明确绑定接口或调整 `provide` 优先级。同一个具体类型存在多个工厂会报重复绑定。
 - 只有精确匹配独立接口键的参数和字段会使用独立实例。即使另一个具名接口拥有相同的方法集，也不会因为这一点自动获得相同的独立键。
 
@@ -128,6 +128,6 @@ func Size(_ context.Context, _ []string, files *di.Lazy[*os.File]) (string, erro
 
 ## 排查装配问题
 
-`hf explain store:shared` 会沿着实际选中的工厂显示字段名、绑定来源和源文件位置。也可以查询完整的包路径加符号名或接口名。`wired/manifest.json` 中的 `construction` 按依赖在前列出声明，独立绑定的工厂只出现一次，`separate` 标志说明其实际缓存方式。
+`hf explain 'store shared'` 会沿着实际选中的工厂显示字段名、绑定来源和源文件位置。也可以查询完整的包路径加符号名或接口名。`wired/manifest.json` 中的 `construction` 按依赖在前列出声明，独立绑定的工厂只出现一次，`separate` 标志说明其实际缓存方式。
 
 缺少依赖时先检查工厂是否导出、是否参与当前构建以及返回类型是否匹配。出现依赖环时，沿错误中的路径拆分互相依赖的职责。生成失败会保留上一次有效装配，修正声明后重新执行 `hf generate .` 和 `hf check .`。

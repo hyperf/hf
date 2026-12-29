@@ -43,13 +43,13 @@ func Call(ctx context.Context, client *rpc.Client, input Request) (Result, error
 	return rpc.Invoke[Request, Result](ctx, client, Method, input, true)
 }
 
-//hyperf:command rpc:{{name}}
+//hyperf:command rpc {{name}}
 //hf:summary Call the echo RPC and print the JSON response.
-//hf:usage rpc:{{name}} ENDPOINT TEXT
-//hf:example rpc:{{name}} http://127.0.0.1:19504/rpc hello
+//hf:usage rpc {{name}} ENDPOINT TEXT
+//hf:example rpc {{name}} http://127.0.0.1:19504/rpc hello
 func Invoke(ctx context.Context, args []string) (string, error) {
 	if len(args) != 2 || !utf8.ValidString(args[1]) || len(args[1]) > 4096 {
-		return "", errors.New("usage: rpc:{{name}} ENDPOINT TEXT")
+		return "", errors.New("usage: rpc {{name}} ENDPOINT TEXT")
 	}
 	pool := discovery.New()
 	if err := pool.Replace([]discovery.Node{{URL: args[0]}}); err != nil {

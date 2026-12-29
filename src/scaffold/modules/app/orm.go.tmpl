@@ -40,9 +40,9 @@ func Catalog(db *sql.DB,rec *telemetry.Recorder[[if .Cache]],store *cache.Store[
  return catalog.New(db,[[if .Cache]]store[[else]]nil[[end]],rec)
 }
 
-//hyperf:command catalog:migrate
+//hyperf:command catalog migrate
 //hf:summary Create the hf_catalog table if it does not exist.
-//hf:usage catalog:migrate
+//hf:usage catalog migrate
 func Migrate(ctx context.Context,_ []string,c *catalog.Catalog)(string,error){
  if c.Migrate(ctx)!=nil{return "",errors.New("catalog migration failed")}
  return "catalog ready",nil

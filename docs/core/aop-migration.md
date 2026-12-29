@@ -2,7 +2,7 @@
 
 [开发手册](../README.md) · [原有 Reader 示例](aop.md) · [编译期 AOP 手册](aop-examples.md)
 
-以下步骤保留 `Reader.ReadThrough`、`Reader.ReadOne` 和 `catalog:read` 命令。先确认本地、CI 和发布环境都能运行相同版本的 hf。需要多次调用 next 的重试逻辑应保留原方案。新方案的每一层只能委托一次。
+以下步骤保留 `Reader.ReadThrough`、`Reader.ReadOne` 和 `catalog read` 命令。先确认本地、CI 和发布环境都能运行相同版本的 hf。需要多次调用 next 的重试逻辑应保留原方案。新方案的每一层只能委托一次。
 
 ## 固定公开行为
 
@@ -27,7 +27,7 @@ func TestReadThrough(t *testing.T) {
 ~~~sh
 hf generate .
 go test -count=1 ./modules/catalog
-go run . catalog:read 42
+go run . catalog read 42
 ~~~
 
 确认返回 `item:42`。审计依次记录进入 ReadThrough、进入 ReadOne、退出 ReadOne、退出 ReadThrough。保存当前源码和生成文件，便于回退。
@@ -76,7 +76,7 @@ func (r *Reader) ReadThrough(ctx context.Context, key string) (string, error) {
 	return r.ReadOne(ctx, key)
 }
 
-//hyperf:command catalog:read
+//hyperf:command catalog read
 func Read(ctx context.Context, args []string, reader *Reader) (string, error) {
 	if len(args) != 1 {
 		return "", errors.New("expected one key")
@@ -96,12 +96,12 @@ hf generate .
 hf check .
 hf aop explain ./modules/catalog Reader.ReadOne
 hf go test -race -count=1 ./modules/catalog
-hf go run . catalog:read 42
+hf go run . catalog read 42
 hf build .
-./dist/app catalog:read 42
+./dist/app catalog read 42
 ~~~
 
-检查 explain 先列出 audit，再列出 guard。开发命令与发布产物都应返回 `item:42`，日志顺序与迁移前一致。单独执行 `./dist/app catalog:read private` 应输出 `denied` 并以非零状态退出，拒绝路径也有两层审计。
+检查 explain 先列出 audit，再列出 guard。开发命令与发布产物都应返回 `item:42`，日志顺序与迁移前一致。单独执行 `./dist/app catalog read private` 应输出 `denied` 并以非零状态退出，拒绝路径也有两层审计。
 
 将 CI 的测试入口改为 `hf go test ./...`。可单独运行 `go test -count=1 ./modules/catalog` 验证防漏保护。由于 guard 使用了 `aop.Require`，预期在包初始化时出现 `required binding was not woven`。没有该保护的绑定会被原生 Go 跳过。
 

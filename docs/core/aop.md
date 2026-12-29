@@ -63,7 +63,7 @@ func (r *Reader) readThrough(ctx context.Context, key string) (string, error) {
 	return r.ReadOne(ctx, key)
 }
 
-//hyperf:command catalog:read
+//hyperf:command catalog read
 func Read(ctx context.Context, args []string, reader *Reader) (string, error) {
 	if len(args) != 1 {
 		return "", errors.New("expected one key")
@@ -78,8 +78,8 @@ func Read(ctx context.Context, args []string, reader *Reader) (string, error) {
 hf generate .
 hf check .
 hf describe aspects
-go run . catalog:read 42
-go run . catalog:read private
+go run . catalog read 42
+go run . catalog read private
 ~~~
 
 第一条业务命令输出 `item:42`。日志依次显示进入 `ReadThrough`、进入 `ReadOne`、退出 `ReadOne`、退出 `ReadThrough`。第二条命令报错 `denied` 并以非零状态退出。守卫没有调用 `next`，因此跳过了读取逻辑，两层审计的 `defer` 仍会执行。示例中的字符串检查仅用于演示短路。
@@ -122,7 +122,7 @@ go run . catalog:read private
 
 假设已有一个 `Reader.Read` 方法。调用方传入 `" 42 "` 时，希望读取 `42`。传入 `" private "` 时，希望拒绝访问，同时记下这次失败。下面用三个切面实现，业务方法仍然只负责读取。
 
-在支持 `hf go` 的 HF 版本中，用 `hf new --preset minimal demo example.org/demo` 创建应用，进入 `demo/`。已有应用可直接从新建文件开始。如果应用里已有上面的 `catalog` 示例，请改用 `hf go run . catalog:read 42` 运行旧命令。两个命令共享应用入口，启动时都会初始化下文受 `aop.Require` 保护的包。
+在支持 `hf go` 的 HF 版本中，用 `hf new --preset minimal demo example.org/demo` 创建应用，进入 `demo/`。已有应用可直接从新建文件开始。如果应用里已有上面的 `catalog` 示例，请改用 `hf go run . catalog read 42` 运行旧命令。两个命令共享应用入口，启动时都会初始化下文受 `aop.Require` 保护的包。
 
 ### 声明目标和切面
 
@@ -177,7 +177,7 @@ var _ = aop.Require(aop.Bind((*Reader).Read,
 	aop.Before(guard, 60),
 ))
 
-//hyperf:command files:read
+//hyperf:command files read
 func ReadFile(ctx context.Context, args []string, reader *Reader) (string, error) {
 	if len(args) != 1 {
 		return "", errors.New("expected one key")
@@ -208,7 +208,7 @@ func ReadFile(ctx context.Context, args []string, reader *Reader) (string, error
 hf generate .
 hf check .
 hf aop explain ./modules/files Reader.Read
-hf go run . files:read " 42 "
+hf go run . files read " 42 "
 ~~~
 
 `explain` 应依次列出 `100 point audit`、`80 before trim` 和 `60 guard guard`，还能看到参数来源、切面定义和绑定位置。第一条业务命令返回 `file:42`，审计日志含 `file.read method=Read err=<nil>`。
@@ -216,7 +216,7 @@ hf go run . files:read " 42 "
 再单独运行拒绝用例。保留引号中的空格，才能验证守卫收到的是清理后的键。
 
 ~~~sh
-hf go run . files:read " private "
+hf go run . files read " private "
 ~~~
 
 命令输出 `denied` 并以非零状态退出。日志含 `file.read method=Read err=denied`。如果把守卫放到 `trim` 之前，带空格的键会绕过本例的检查。
@@ -249,7 +249,7 @@ func TestRead(t *testing.T) {
 ~~~sh
 hf go test -race -count=1 ./modules/files
 hf build .
-./dist/app files:read " 42 "
+./dist/app files read " 42 "
 ~~~
 
 测试应通过，发布产物也应返回 `file:42`。需要验证防漏保护时，单独执行 `go test -count=1 ./modules/files`，预期出现 `required binding was not woven`。
@@ -325,7 +325,7 @@ func sample(p aop.Point) error {
 var _ = aop.Bind((*Reader).Read, aop.Around(sample, 40))
 ~~~
 
-运行 `hf go run . files:read " sample "` 应得到 `cached:sample`。命中时 `aop.Return` 写入业务值和错误，外层的 Go `return` 结束切面。未命中时 `p.Proceed()` 继续调用业务方法。
+运行 `hf go run . files read " sample "` 应得到 `cached:sample`。命中时 `aop.Return` 写入业务值和错误，外层的 Go `return` 结束切面。未命中时 `p.Proceed()` 继续调用业务方法。
 
 | 需要做什么 | 写法与约束 |
 | --- | --- |

@@ -78,8 +78,8 @@ def wait_result(job, value):
     raise AssertionError("no result for "+job)
 
 
-assert command("app:info") == "name=deployed env=prod features=http,rpc,orm,cache,queue,schedule,metrics"
-assert command("catalog:migrate") == command("catalog:migrate") == "catalog ready"
+assert command("app", "info") == "name=deployed env=prod features=http,rpc,orm,cache,queue,schedule,metrics"
+assert command("catalog", "migrate") == command("catalog", "migrate") == "catalog ready"
 with process("serve", HF_CFG__REDIS__ADDR="127.0.0.1:0") as port:
     assert call("GET", "/healthz") == "ok"
     call("GET", "/readyz", status=503)

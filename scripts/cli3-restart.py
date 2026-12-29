@@ -29,7 +29,7 @@ func DevPID(_ *http.Request, app *Application) (web.Response, error) {
     return web.Text(200, fmt.Sprintf("%d %s REVISION", os.Getpid(), app.Name)), nil
 }
 
-//hyperf:command jobs:run
+//hyperf:command jobs run
 func UnexpectedWorker(context.Context, []string) (string, error) {
     return "", os.WriteFile(os.Getenv("CLI3_WORKER_MARKER"), []byte("started"), 0600)
 }

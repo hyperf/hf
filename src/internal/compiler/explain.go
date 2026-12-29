@@ -8,8 +8,13 @@ import (
 // Explain follows resolved edges, including the exact source of each
 // constructor. Do not call providers or manufacture a second resolution plan.
 func (p *Plan) Explain(query string) (string, error) {
-	var root *item
+	var root, namedCommand *item
 	for _, a := range p.Entries {
+		// A typed query such as "job greeting" takes precedence over a
+		// command with that name. "command job greeting" selects it explicitly.
+		if a.Kind == "command" && a.Arguments[0] == query {
+			namedCommand = a
+		}
 		if !a.matchesQuery(query) {
 			continue
 		}
@@ -17,6 +22,9 @@ func (p *Plan) Explain(query string) (string, error) {
 			return "", fmt.Errorf("ambiguous declaration %q", query)
 		}
 		root = a
+	}
+	if root == nil {
+		root = namedCommand
 	}
 	if root == nil {
 		return "", fmt.Errorf("unknown declaration %q", query)
@@ -68,10 +76,8 @@ func (a *item) matchesQuery(query string) bool {
 		return true
 	}
 	switch a.Kind {
-	case "rpc", "job", "options":
+	case "rpc", "job", "options", "command":
 		return a.Kind+" "+a.Arguments[0] == query
-	case "command":
-		return a.Arguments[0] == query
 	case "route":
 		return strings.Join(a.Arguments, " ") == query
 	}

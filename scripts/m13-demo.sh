@@ -23,11 +23,11 @@ mkdir app/modules/custom
 cat >app/modules/custom/entry.go <<'GO'
 package custom
 import "context"
-//hyperf:command rpc:duplicate
+//hyperf:command rpc duplicate
 func Existing(context.Context, []string) (string, error) { return "", nil }
 GO
 if ./hf make rpc duplicate app >failure.log 2>&1; then exit 1; fi
-grep -q "duplicate command rpc:duplicate" failure.log
+grep -q "duplicate command rpc duplicate" failure.log
 [[ ! -e app/modules/rpc_duplicate ]]
 cmp before app/wired/manifest.json
 cmp assembly app/wired/zz_hyperf.gen.go
@@ -87,22 +87,22 @@ try:
     for name in ("billing", "inventory"):
         method = "/" + name + "/echo"
         expected = {"text": "深圳 42", "service": name}
-        assert command("rpc:" + name, endpoint, expected["text"]) == expected
+        assert command("rpc", name, endpoint, expected["text"]) == expected
         assert call(method, [expected["text"]]) == expected
         assert call(method, {"text": expected["text"]}) == expected
     print("offline RPC: two typed clients, two services, one POST /rpc, named and positional params")
     call("/missing/echo", {}, -32601)
     for params in ({"Text": "x"}, {"text": None}, {"text": "x", "extra": 1}, [], ["a", "b"], {"text": " "}):
         call("/billing/echo", params, -32602)
-    command("rpc:billing", endpoint, " ", failure="rpc: -32602")
-    command("rpc:billing", "http://" + host + "/absent", "x", failure="rpc: HTTP 404")
-    command("rpc:billing", "http://user@localhost/rpc", "x", failure="discovery: invalid configuration")
+    command("rpc", "billing", endpoint, " ", failure="rpc: -32602")
+    command("rpc", "billing", "http://" + host + "/absent", "x", failure="rpc: HTTP 404")
+    command("rpc", "billing", "http://user@localhost/rpc", "x", failure="discovery: invalid configuration")
     request("POST", "/rpc", "{", 400)
     request("POST", "/rpc", "{}", 415, "text/plain")
     request("POST", "/rpc", " " * ((1 << 20) + 1), 413)
     print("RPC errors: unknown method, invalid params, invalid endpoint and HTTP 400/404/413/415")
     request("GET", "/desk/v1/notes/7", status=401)
-    assert command("job:receipt", "a7", "invoice")["name"] == "receipt"
+    assert command("job", "receipt", "a7", "invoice")["name"] == "receipt"
     print("existing API auth and job command retained")
 finally:
     if proc.poll() is None:

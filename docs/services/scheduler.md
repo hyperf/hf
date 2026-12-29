@@ -13,11 +13,11 @@ hf new --with schedule clock example.org/clock
 cd clock
 hf build .
 export HF_CFG__REDIS__PREFIX=clock_dev
-./dist/app schedule:list
+./dist/app schedule list
 ./dist/app worker
 ~~~
 
-新建的调度项目提供 `schedule:list`。它读取并验证当前环境的规则，默认输出 `tick UTC 0 * * * * *`。加 `--json` 可获得包含 `name`、`zone` 和 `rule` 的数组。该命令会装配应用，只列模板中的 `tick`，不启动调度器、不投递任务，也不检查其他进程是否存活。已有项目需自行添加对应命令。
+新建的调度项目提供 `schedule list`。它读取并验证当前环境的规则，默认输出 `tick UTC 0 * * * * *`。加 `--json` 可获得包含 `name`、`zone` 和 `rule` 的数组。该命令会装配应用，只列模板中的 `tick`，不启动调度器、不投递任务，也不检查其他进程是否存活。已有项目需自行添加对应命令。
 
 默认 Redis 地址为 `127.0.0.1:6379`。若使用其他地址，给所有进程设置相同的 `HF_CFG__REDIS__ADDR`。第二个终端进入 `clock` 目录，启动查询结果的 HTTP 服务。
 
@@ -74,7 +74,7 @@ import (
 	"github.com/redis/go-redis/v9"
 )
 
-//hyperf:command billing:run
+//hyperf:command billing run
 func Bill(ctx context.Context, args []string, rc *redis.Client, cfg *config.Repository) (string, error) {
 	prefix, _ := cfg.Get("redis.prefix", nil).(string)
 	job, err := schedule.NewSlotJob(schedule.Config{
@@ -101,7 +101,7 @@ func Bill(ctx context.Context, args []string, rc *redis.Client, cfg *config.Repo
 		}
 		return "completed", err
 	default:
-		return "", errors.New("usage: billing:run [RFC3339]")
+		return "", errors.New("usage: billing run [RFC3339]")
 	}
 }
 ~~~
@@ -110,11 +110,11 @@ func Bill(ctx context.Context, args []string, rc *redis.Client, cfg *config.Repo
 
 ~~~bash
 hf generate .
-go run . billing:run 2025-01-06T09:00:00+08:00
-go run . billing:run 2025-01-06T09:00:00+08:00
+go run . billing run 2025-01-06T09:00:00+08:00
+go run . billing run 2025-01-06T09:00:00+08:00
 ~~~
 
-不带参数运行 `go run . billing:run` 即可持续调度。`Run` 只等待将来的触发点，停机期间错过的任务需自行选择补跑时刻。`RunAt` 要求已到达、符合规则的整秒。回调收到计划时刻的 UTC 值，业务幂等键可由任务名和这个时间组成。
+不带参数运行 `go run . billing run` 即可持续调度。`Run` 只等待将来的触发点，停机期间错过的任务需自行选择补跑时刻。`RunAt` 要求已到达、符合规则的整秒。回调收到计划时刻的 UTC 值，业务幂等键可由任务名和这个时间组成。
 
 ## 并发和失败处理
 

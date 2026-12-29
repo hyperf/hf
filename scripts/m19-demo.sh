@@ -21,7 +21,7 @@ mv ../parcel.go modules/parcel/
 go test -mod=readonly -race -count=1 ./...
 ../hf build .
 (cd dist && sha256sum -c SHA256SUMS)
-[[ $(./dist/app parcel:ship warehouse one two) == shipped:ONE,TWO ]]
-if ./dist/app parcel:ship >invalid 2>&1; then exit 1; fi
+[[ $(./dist/app parcel ship warehouse one two) == shipped:ONE,TWO ]]
+if ./dist/app parcel ship >invalid 2>&1; then exit 1; fi
 grep -q 'validation failed' invalid
 echo 'M19 offline parcel: generated command, advice, collection, node ID and validation passed'

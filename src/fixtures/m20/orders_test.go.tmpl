@@ -40,7 +40,7 @@ func TestStartup(t *testing.T) {
 	}
 	defer a.Close()
 	n := orders.Sessions.Load()
-	if _, err = a.Call(t.Context(), "orders:read"); err != nil {
+	if _, err = a.Call(t.Context(), "orders read"); err != nil {
 		t.Fatal(err)
 	}
 	if orders.Sessions.Load() != n+3 || orders.Closed.Load() != n+3 {

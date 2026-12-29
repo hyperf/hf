@@ -659,6 +659,7 @@ src/kernel	func (*Lifecycle).Append(h Hook) error
 src/kernel	func Build(cfg *config.Repository, bus *event.NamedDispatcher, services []di.Provider, bind func(*App) error) (out *App, err error)
 src/kernel	func BuildContext(ctx context.Context, cfg *config.Repository, bus *event.NamedDispatcher, services []di.Provider, bind func(*App) error) (out *App, err error)
 src/kernel	func Publish(ctx context.Context, bus *event.NamedDispatcher, payload any) error
+src/kernel	func ResolveCommand(commands map[string]Command, args []string) (string, []string)
 src/kernel	func Run(a *App, args []string) (err error)
 src/kernel	func RunContext(ctx context.Context, a *App, args []string, output io.Writer) (err error)
 src/kernel	type App struct

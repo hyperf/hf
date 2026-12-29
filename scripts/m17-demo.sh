@@ -20,7 +20,7 @@ cd host
 test -f modules/hfrpc/entry.go
 test -f modules/hfjobs/entry.go
 ../hf check
-[[ $(go run -mod=readonly . service:greeting world) == command:greeting:world ]]
+[[ $(go run -mod=readonly . service greeting world) == command:greeting:world ]]
 # Move an existing service out of the host, with no copies of the framework.
 mv modules/service_greeting ../greeting
 printf 'module example.org/greeting\n\ngo 1.26.0\n\nrequire github.com/hyperf/hf v0.0.0\n' >../greeting/go.mod
@@ -30,6 +30,7 @@ go mod edit -require=example.org/greeting@v0.0.0 -replace=example.org/greeting=.
 ../hf component list | grep -Fx example.org/greeting
 ../hf explain 'rpc /greeting/run' | grep -E '^(rpc|scoped|options|shared .* binds )'
 ../hf explain 'job greeting' | grep -F 'job example.org/greeting.Job'
+../hf explain 'command job greeting' | grep -F 'command example.org/greeting.Encode'
 ../hf explain 'options services.greeting' | grep -F 'config.Repository'
 cp ../entries_test.go .
 go test -mod=readonly -race -count=1 -v ./...
@@ -37,17 +38,17 @@ go vet -mod=readonly ./...
 ../hf build .
 (cd dist && sha256sum -c SHA256SUMS)
 export HF_JOB_DIR="$work/jobs"
-msg=$(./dist/app job:greeting example payload)
-[[ $(./dist/app consume:inbox "$msg") == handled ]]
+msg=$(./dist/app job greeting example payload)
+[[ $(./dist/app consume inbox "$msg") == handled ]]
 [[ $(cat "$HF_JOB_DIR/results/greeting/job-example.txt") == job:greeting:payload ]]
-if HF_CFG__SERVICES__GREETING__LIMIT=private-value ./dist/app app:info >fail 2>&1;then exit 1;fi
+if HF_CFG__SERVICES__GREETING__LIMIT=private-value ./dist/app app info >fail 2>&1;then exit 1;fi
 grep -q 'HF_CFG__SERVICES__GREETING__LIMIT' fail
 ! grep -q 'private-value' fail || exit 1
 echo "deployed consumer handled generated message; malformed settings redacted"
 rm entries_test.go
 ../hf component remove example.org/greeting
 ../hf check .
-if go run -mod=readonly . service:greeting inactive >fail 2>&1;then exit 1;fi
+if go run -mod=readonly . service greeting inactive >fail 2>&1;then exit 1;fi
 grep -q 'unknown command' fail
-[[ $(go run -mod=readonly . service:billing retained) == command:billing:retained ]]
+[[ $(go run -mod=readonly . service billing retained) == command:billing:retained ]]
 echo "external service removed; other service and shared transports retained"

@@ -6,7 +6,7 @@
 
 ## 先验证选址
 
-若节点地址来自配置文件，可以直接使用 `pool.Replace` 提交完整列表，无需注册中心。将下列代码放到应用的 `modules/app/nodes.go`，执行 `hf generate .` 和 `go run . nodes:show` 即可观察分配。示例只输出地址，不发送请求。
+若节点地址来自配置文件，可以直接使用 `pool.Replace` 提交完整列表，无需注册中心。将下列代码放到应用的 `modules/app/nodes.go`，执行 `hf generate .` 和 `go run . nodes show` 即可观察分配。示例只输出地址，不发送请求。
 
 ~~~go
 package app
@@ -18,7 +18,7 @@ import (
 	"github.com/hyperf/hf/src/discovery"
 )
 
-//hyperf:command nodes:show
+//hyperf:command nodes show
 func ShowNodes(_ context.Context, _ []string) (string, error) {
 	pool := discovery.New()
 	if err := pool.Replace([]discovery.Node{
@@ -66,7 +66,7 @@ func localConsul() (*discovery.Consul, error) {
 	})
 }
 
-//hyperf:command billing:announce
+//hyperf:command billing announce
 func Announce(ctx context.Context, _ []string) (string, error) {
 	c, err := localConsul()
 	if err != nil {
@@ -83,7 +83,7 @@ func Announce(ctx context.Context, _ []string) (string, error) {
 	return "", reg.Close()
 }
 
-//hyperf:command billing:call
+//hyperf:command billing call
 func CallBilling(ctx context.Context, _ []string) (string, error) {
 	c, err := localConsul()
 	if err != nil {
@@ -116,10 +116,10 @@ go build -o service .
 第二个终端进入同一目录，确认应用就绪，再启动注册命令。
 
 ~~~bash
-curl -fsS http://127.0.0.1:19504/readyz && ./service billing:announce
+curl -fsS http://127.0.0.1:19504/readyz && ./service billing announce
 ~~~
 
-等 Consul 健康检查通过，在第三个终端运行 `./service billing:call`，预期输出 `invoice-42`。在第二个终端按 Ctrl+C，等待注销完成。若没有其他健康实例，再次调用会收到 `discovery.ErrNoNodes`。此时仍可直接访问原 HTTP 服务。最后停止第一个终端的服务。
+等 Consul 健康检查通过，在第三个终端运行 `./service billing call`，预期输出 `invoice-42`。在第二个终端按 Ctrl+C，等待注销完成。若没有其他健康实例，再次调用会收到 `discovery.ErrNoNodes`。此时仍可直接访问原 HTTP 服务。最后停止第一个终端的服务。
 
 ## 持续更新节点池
 
