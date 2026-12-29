@@ -1,4 +1,5 @@
 // Package database registers a MySQL writer and optional read pools.
+// These pools suppress raw driver logs, which can include endpoint addresses.
 package database
 
 import (
@@ -62,7 +63,7 @@ type ConnectionOptions struct {
 	Lifetime     time.Duration `config:"lifetime"`
 	IdleTimeout  time.Duration `config:"idle_timeout"`
 	WriteAddrs   string        `config:"write_addrs"` // Ordered comma-separated alternatives.
-	ReadAddrs    string        `config:"read_addrs"`  // One pool per comma-separated entry, | separates alternatives.
+	ReadAddrs    string        `config:"read_addrs"`  // Comma-separated pools: a:3306|b:3306 or round_robin(a:3306|b:3306).
 	DialTimeout  string        `config:"dial_timeout"`
 	ReadTimeout  string        `config:"read_timeout"`
 	WriteTimeout string        `config:"write_timeout"`
@@ -86,18 +87,19 @@ func OpenWriter(opts *ConnectionOptions) (*sql.DB, func() error, error) {
 	if opts.WriteAddrs != "" {
 		addrs = strings.Split(opts.WriteAddrs, ",")
 	}
-	db, err := openPool(opts, addrs)
+	db, err := openPool(opts, addrs, false)
 	if err != nil {
 		return nil, nil, err
 	}
 	return db, db.Close, nil
 }
 
-func openPool(o *ConnectionOptions, addrs []string) (*sql.DB, error) {
+func openPool(o *ConnectionOptions, addrs []string, roundRobin bool) (*sql.DB, error) {
 	connector, err := newConnector(o, addrs)
 	if err != nil {
 		return nil, err
 	}
+	connector.roundRobin = roundRobin && len(connector.candidates) > 1
 	db := sql.OpenDB(connector)
 	err = database.ConfigurePool(db, database.PoolOptions{
 		MaxOpen: o.MaxOpen, MaxIdle: o.MaxIdle, Lifetime: o.Lifetime, IdleTimeout: o.IdleTimeout,
@@ -116,7 +118,7 @@ func OpenRouter(writer *sql.DB, opts *ConnectionOptions) (*database.Router, func
 	return openRouter(writer, opts, openPool)
 }
 
-func openRouter(writer *sql.DB, opts *ConnectionOptions, open func(*ConnectionOptions, []string) (*sql.DB, error)) (*database.Router, func() error, error) {
+func openRouter(writer *sql.DB, opts *ConnectionOptions, open func(*ConnectionOptions, []string, bool) (*sql.DB, error)) (*database.Router, func() error, error) {
 	if writer == nil || opts == nil {
 		return nil, nil, errConfig
 	}
@@ -130,7 +132,15 @@ func openRouter(writer *sql.DB, opts *ConnectionOptions, open func(*ConnectionOp
 	})
 	if opts.ReadAddrs != "" {
 		for entry := range strings.SplitSeq(opts.ReadAddrs, ",") {
-			db, err := open(opts, strings.Split(entry, "|"))
+			hosts, roundRobin := strings.CutPrefix(strings.TrimSpace(entry), "round_robin(")
+			if roundRobin {
+				var ok bool
+				hosts, ok = strings.CutSuffix(hosts, ")")
+				if !ok {
+					return nil, nil, errors.Join(errConfig, closeReaders())
+				}
+			}
+			db, err := open(opts, strings.Split(hosts, "|"), roundRobin)
 			if err != nil {
 				return nil, nil, errors.Join(err, closeReaders())
 			}

@@ -4,6 +4,8 @@
 
 以下功能需要使用当前主线源码，未包含在 `v0.1.0-beta.1` 候选包内。
 
+- [MySQL 读池](docs/data/database.md#在同一读池内轮换首选端点)支持在 `read_addrs` 中使用 `round_robin(...)`，让指定读池在新建物理连接时轮换首选端点。同一池内的副本共享连接上限，已有连接继续复用。默认读池和写池仍按配置顺序建连。
+- [MySQL 组件](docs/data/database.md#配置读写池和建连回退)关闭所建读写池的驱动日志，防止握手超时等诊断向标准错误泄露端点地址。全局 `mysql.SetLogger` 对这些池不再生效，其他池和返回错误不受影响。
 - [`hf build --force`](docs/quick-start/cli.md#覆盖构建)（简写 `-f`）可替换仅含 `app` 和匹配的 `SHA256SUMS` 的旧构建目录。默认仍拒绝覆盖。编译失败时保留旧产物，替换失败时尝试恢复。
 - [`hf new`](docs/quick-start/cli.md) 的全部预设新增默认首页 `GET /` 和项目级 `AGENTS.md`。首页返回 `{"method":"GET","message":"Hi, HF."}`。已有项目保持原样。
 - [HF Skills](docs/quick-start/skills.md) 支持按项目或当前用户安装、检查、更新、回退和卸载。技能可独立于工具更新，受管文件有本地修改时保留原内容。

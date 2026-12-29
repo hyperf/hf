@@ -16,6 +16,11 @@
 - 预期 首次等待可取消，`WaitCount` 增长，释放后读取可用。
 - 失败与清理 若超时不生效，检查驱动、上下文和连接归还，关闭专属池。
 
+### MySQL 组件补充检查
+
+- 用两个健康的隔离副本设置 `ReadAddrs="round_robin(a:3306|b:3306)"`、`MaxOpen=1`、`MaxIdle=0`。在新读池串行执行三次 `SELECT @@server_uuid` 并分别读取结果，预期依次命中 A、B、A。改用 `ReadAddrs="a:3306|b:3306"` 重建池，预期均命中 A。先关闭读池再关闭写池。
+- 在独立进程中让回环端点接受连接后保持静默，设置短读取超时和更长的调用期限。分别检查组件读写池的 `PingContext` 返回错误匹配 `ErrConnect`，stderr 无端点信息，最后关闭连接池和监听器。
+
 ## PHP 对照边界
 
 - 部分迁移 · `hyperf/database`、`hyperf/db`、`hyperf/db-connection`、`hyperf/database-sqlite`、`hyperf/database-pgsql`、`hyperf/database-sqlserver`、`hyperf/paginator`

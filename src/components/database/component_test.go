@@ -136,12 +136,20 @@ func TestConnectBudget(t *testing.T) {
 				}
 				return last, nil
 			})
-			ctx, cancel := context.WithTimeout(t.Context(), time.Second)
-			c := poolConnector{candidates: []driver.Connector{first, second}, timeout: 2 * time.Second}
-			got, err := c.Connect(ctx)
-			cancel()
-			if got != last || err != nil || !slices.Equal(seen, []int{1, 2}) {
-				t.Fatalf("order=%v err=%v", seen, err)
+			for _, rotate := range []bool{false, true} {
+				seen = nil
+				c := poolConnector{candidates: []driver.Connector{first, second}, timeout: 2 * time.Second, roundRobin: rotate}
+				if rotate {
+					// Start at the second address and wrap to the first.
+					c.candidates[0], c.candidates[1] = second, first
+					c.next.Store(1)
+				}
+				ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+				got, err := c.Connect(ctx)
+				cancel()
+				if got != last || err != nil || !slices.Equal(seen, []int{1, 2}) {
+					t.Fatalf("rotate=%t order=%v err=%v", rotate, seen, err)
+				}
 			}
 		}
 	})
@@ -153,7 +161,7 @@ func TestConnectCancellationAndRejection(t *testing.T) {
 	defer cancel()
 	late := &testConn{}
 	first := connectFunc(func(context.Context) (driver.Conn, error) { cancel(); return late, nil })
-	c := poolConnector{candidates: []driver.Connector{first, second}, timeout: time.Second}
+	c := poolConnector{candidates: []driver.Connector{first, second}, timeout: time.Second, roundRobin: true}
 	if conn, err := c.Connect(ctx); conn != nil || !errors.Is(err, context.Canceled) || late.closed != 1 {
 		t.Fatal(conn, err, late.closed)
 	}
@@ -161,7 +169,8 @@ func TestConnectCancellationAndRejection(t *testing.T) {
 	if _, err := c.Connect(ctx); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
-	c.candidates[0] = connectFunc(func(context.Context) (driver.Conn, error) {
+	// The pre-canceled call above must not consume the second address.
+	c.candidates[1] = connectFunc(func(context.Context) (driver.Conn, error) {
 		return nil, &mysql.MySQLError{Number: 1045, Message: "private"}
 	})
 	_, err := c.Connect(t.Context())
@@ -226,9 +235,9 @@ func (p tracedPool) Close() error { p.onClose(); return nil }
 func TestReaderCleanup(t *testing.T) {
 	for _, fail := range []bool{true, false} {
 		o := settings(t)
-		o.ReadAddrs = "r1:3306|r1b:3306,r2:3306,r3:3306"
+		o.ReadAddrs = "round_robin(r1:3306|r1b:3306),r2:3306,r3:3306"
 		var closed []string
-		open := func(o *ConnectionOptions, addrs []string) (*sql.DB, error) {
+		open := func(o *ConnectionOptions, addrs []string, roundRobin bool) (*sql.DB, error) {
 			if fail && addrs[0] == "r3:3306" {
 				return nil, errConfig
 			}
@@ -236,7 +245,7 @@ func TestReaderCleanup(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if addrs[0] == "r1:3306" && len(c.candidates) != 2 {
+			if roundRobin != (addrs[0] == "r1:3306") || (roundRobin && len(c.candidates) != 2) {
 				t.Fatal("lost reader alternatives")
 			}
 			return sql.OpenDB(tracedPool{c, func() { closed = append(closed, addrs[0]) }}), nil

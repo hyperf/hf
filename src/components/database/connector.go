@@ -8,6 +8,7 @@ import (
 	"net"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/go-sql-driver/mysql"
@@ -39,6 +40,9 @@ func parseConfig(o *ConnectionOptions) (*mysql.Config, error) {
 	if err != nil || cfg.DBName == "" {
 		return nil, errConfig
 	}
+	// The driver can log raw network errors (including both addresses)
+	// before Connect can sanitize them. Leave other pools' loggers alone.
+	cfg.Logger = &mysql.NopLogger{}
 	for _, t := range []struct {
 		key, override string
 		target        *time.Duration
@@ -63,6 +67,8 @@ func parseConfig(o *ConnectionOptions) (*mysql.Config, error) {
 type poolConnector struct {
 	candidates []driver.Connector
 	timeout    time.Duration
+	roundRobin bool
+	next       atomic.Uint64
 }
 
 func newConnector(o *ConnectionOptions, addrs []string) (*poolConnector, error) {
@@ -86,7 +92,7 @@ func newConnector(o *ConnectionOptions, addrs []string) (*poolConnector, error) 
 		addr = strings.TrimSpace(addr)
 		host, port, splitErr := net.SplitHostPort(addr)
 		n, portErr := strconv.ParseUint(port, 10, 16)
-		if splitErr != nil || host == "" || strings.ContainsAny(host, " \t\r\n/@,|") || portErr != nil || n == 0 {
+		if splitErr != nil || host == "" || strings.ContainsAny(host, " \t\r\n/@,|()") || portErr != nil || n == 0 {
 			return nil, errConfig
 		}
 		// NewConnector clones and normalizes the config. Re-resolve TLS by
@@ -112,13 +118,20 @@ func (c *poolConnector) Connect(ctx context.Context) (driver.Conn, error) {
 		budget, cancel = context.WithTimeout(ctx, c.timeout)
 		defer cancel()
 	}
-	for i, candidate := range c.candidates {
+	start := 0
+	for i := range c.candidates {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
 		if budget.Err() != nil {
 			break
 		}
+		// Advance once per physical connection, never for fallback attempts.
+		// Keep i as the attempt number for the remaining-time calculation.
+		if i == 0 && c.roundRobin {
+			start = int((c.next.Add(1) - 1) % uint64(len(c.candidates)))
+		}
+		candidate := c.candidates[(start+i)%len(c.candidates)]
 		attempt := budget
 		var cancel context.CancelFunc
 		if end, ok := budget.Deadline(); ok && i+1 < len(c.candidates) {

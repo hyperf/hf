@@ -35,7 +35,7 @@ import (
 	"github.com/hyperf/hf/src/di"
 )
 
-const writers, readers = "writer1:3306,writer2:3306", "reader1:3306,reader2:3306"
+const writers, readers = "writer1:3306,writer2:3306", "round_robin(reader1:3306|reader1b:3306),reader2:3306"
 
 func TestDatabasePools(t *testing.T) {
 	t.Setenv("HF_ENV", "test")
