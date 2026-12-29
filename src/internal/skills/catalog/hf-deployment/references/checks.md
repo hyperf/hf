@@ -5,14 +5,14 @@
 ## 场景一 · 无工作树启动
 
 - 前置 构建 minimal 项目，临时运行目录只保留制品与挂载配置。
-- 操作 在部署副本用 `sha256sum -c SHA256SUMS`，检查 `./app --help`。按模板设置 HF_CONFIG_DIR、HF_ENV=production、HF_CFG__APP__NAME 后 `./app app:preflight`。
+- 操作 在部署副本用 `sha256sum -c SHA256SUMS`，检查 `./app --help`。按模板设置 HF_CONFIG_DIR、HF_ENV=production、HF_CFG__APP__NAME 后 `./app app preflight`。
 - 预期 校验通过，帮助无需外部依赖，预检成功且不监听。另启动服务核对 /healthz 与 /readyz。
 - 失败与清理 核对环境名和挂载，停止服务，不复制开发凭据。
 
 ## 场景二 · 故障与回退
 
 - 前置 有真实隔离 Redis 依赖的服务，准备上一版已验证程序和配置。
-- 操作 撤销测试依赖运行 `./app app:preflight`，恢复后启动并发在途请求，摘流后发 SIGTERM，切回上一版再预检。
+- 操作 撤销测试依赖运行 `./app app preflight`，恢复后启动并发在途请求，摘流后发 SIGTERM，切回上一版再预检。
 - 预期 故障预检非零，退出满足预算，旧版命令按自身能力核对，恢复后就绪且无重复工作。
 - 失败与清理 未通过则保持摘流，恢复依赖和授权配置，核实子进程与监听均已释放。
 

@@ -27,7 +27,7 @@ import sys, zipfile
 with zipfile.ZipFile(sys.argv[1]) as z:
     z.extractall(sys.argv[2])
 root = next(Path(sys.argv[2]).glob("github.com/hyperf/hf@*/src/internal/skills"))
-assert (root/"catalog.version").read_text().strip() == "1.0.0"
+assert (root/"catalog.version").read_text().strip() == "1.0.1"
 (root/"catalog.version").write_text("1.1.0\n")
 with (root/"catalog/hf-http/SKILL.md").open("a") as f:
     f.write("\nSecond test catalog.\n")
@@ -73,7 +73,7 @@ from pathlib import Path
 import json, sys
 preview, check, update = [json.loads((Path(sys.argv[1])/name).read_text()) for name in ("preview","check","update")]
 assert len(preview["changes"]) == 96 and preview["status"] == "preview"
-assert check["update_available"] and check["installed_version"] == "1.0.0" and check["target_version"] == "1.1.0"
+assert check["update_available"] and check["installed_version"] == "1.0.1" and check["target_version"] == "1.1.0"
 assert update["installed_version"] == "1.1.0" and len(update["changes"]) == 1
 assert update["changes"][0] == {"path":"hf-http/SKILL.md", "action":"modify"}
 PY

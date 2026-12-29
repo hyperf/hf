@@ -93,7 +93,7 @@ func TestSkillsScopes(t *testing.T) {
 		t.Fatal("preview wrote files")
 	}
 	got := skillsCommand(t, nil, false, "install")
-	if got.InstalledVersion != "1.0.0" || got.Scope != "project" || len(got.Names) != 48 {
+	if got.InstalledVersion != "1.0.1" || got.Scope != "project" || len(got.Names) != 48 {
 		t.Fatal(got)
 	}
 	if len(skillsCommand(t, nil, false, "install", "--offline").Changes) != 0 {
@@ -173,7 +173,7 @@ func TestSkillsOnline(t *testing.T) {
 	}
 	srv.Close()
 	skillsCommand(t, client, true, "update", "-g")
-	if got := skillsCommand(t, nil, false, "update", "-g", "--rollback"); got.InstalledVersion != "1.0.0" {
+	if got := skillsCommand(t, nil, false, "update", "-g", "--rollback"); got.InstalledVersion != "1.0.1" {
 		t.Fatal(got)
 	}
 	if got := skillsCommand(t, nil, false, "update", "-g", "--offline"); got.InstalledVersion != "1.1.0" {
@@ -243,7 +243,7 @@ func TestSkillsPinAndProjectLock(t *testing.T) {
 	if err := os.WriteFile("go.mod", []byte("module github.com/hyperf/hf\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if !skillsCommand(t, nil, false, "install", "--version", "1.0.0", "--offline").Pinned {
+	if !skillsCommand(t, nil, false, "install", "--version", "1.0.1", "--offline").Pinned {
 		t.Fatal("missing version pin")
 	}
 	if got := skillsCommand(t, nil, false, "update"); got.Status != "pinned" {

@@ -5,7 +5,7 @@
 ## 场景一 · 命令与 HTTP 复用
 
 - 前置 minimal 应用中已执行 `hf make service greeting`，为测试设置 HF_CFG__SERVICES__GREETING__PREFIX 为 shop。
-- 操作 `app.Call(t.Context(), "service:greeting", "Lin")`，再用 httptest 对 /services/greeting 发送 `{"text":"Lin"}` 和空白文本 JSON。
+- 操作 `app.Call(t.Context(), "service greeting", "Lin")`，再用 httptest 对 /services/greeting 发送 `{"text":"Lin"}` 和空白文本 JSON。
 - 预期 命令得到 command:shop:Lin，HTTP 200 响应值为 http:shop:Lin，空白输入返回 422。
 - 失败与清理 核对 Content-Type 与配置作用域，每次测试关闭应用，自动恢复环境。
 

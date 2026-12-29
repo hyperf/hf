@@ -62,7 +62,10 @@ def main():
     index = dict(version=version, files=files)
     index["digest"] = sha256(json.dumps(dict(version=version, files=dict(sorted(files.items()))),
                                        separators=(",", ":")).encode()).hexdigest()
-    verify(PLAN/"catalog.json", (json.dumps(index, sort_keys=True, indent=2)+"\n").encode(), args.write)
+    # Preserve the original M52 catalog and give each update its own manifest.
+    check(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", version), "version")
+    target = "catalog.json" if version == "1.0.0" else f"catalog-{version}.json"
+    verify(PLAN/target, (json.dumps(index, sort_keys=True, indent=2)+"\n").encode(), args.write)
     print("M52", version, index["digest"], "48 skills, 96 files, 108 static component mappings verified")
 
 

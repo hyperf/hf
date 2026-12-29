@@ -87,11 +87,14 @@ PY
   grep -F 'unknown command "--help"' "$work/native.log"
   "$hf" build .
   ./dist/app --help --json >"$work/help"
+  ./dist/app list --json >"$work/list"
+  ./dist/app help service order >"$work/detail"
+  ./dist/app service order --help | cmp "$work/detail" -
   python3 -B - "$work" <<'PY'
 import json, pathlib, sys
 root = pathlib.Path(sys.argv[1])
-src, built = (json.loads((root/file).read_bytes())["commands"] for file in ("commands","help"))
-if src != built or "service:order" not in {c["name"] for c in src}:
+src, built, listed = (json.loads((root/file).read_bytes())["commands"] for file in ("commands","help","list"))
+if src != built or built != listed or "service order" not in {c["name"] for c in src}:
     raise SystemExit("source and packaged commands differ or service missing")
 PY
 

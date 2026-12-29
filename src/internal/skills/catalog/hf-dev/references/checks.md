@@ -4,8 +4,8 @@
 
 ## 场景一 · 同时运行服务与任务
 
-- 前置 有 jobs:run 的开发副本，独享空 Redis 队列。
-- 操作 `HF_HTTP_ADDR=127.0.0.1:8080 hf dev --with jobs:run`，查询 `/healthz`，修改有效配置 JSON，等新监听后复查。
+- 前置 有 `jobs run` 的开发副本，独享空 Redis 队列。
+- 操作 `HF_HTTP_ADDR=127.0.0.1:8080 hf dev --with 'jobs run'`，查询 `/healthz`，修改有效配置 JSON，等新监听后复查。
 - 预期 服务可达，伴随进程随配置修改重启，Ctrl+C 后均退出。
 - 失败与清理 记录进程树，仅停止自身子进程，恢复配置和隔离队列。
 

@@ -4,8 +4,8 @@
 
 ## 场景一 · 类型契约
 
-- 前置 本地生成的 billing 服务，确认请求结构和 rpc:billing 参数。
-- 操作 按 `hf help --app rpc:billing` 发送合法样本，测试端点再返回错误 ID 和超过期限的响应。
+- 前置 本地生成的 billing 服务，确认请求结构和 `rpc billing` 参数。
+- 操作 按 `hf help --app rpc billing` 发送合法样本，测试端点再返回错误 ID 和超过期限的响应。
 - 预期 合法输入回显，错误编号可识别 `rpc.ErrProtocol`，超时退出，非幂等写不自动重试。
 - 失败与清理 保存请求编号和错误种类，停掉本地监听。
 
