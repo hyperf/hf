@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/hyperf/hf/cache"
+	"github.com/hyperf/hf/internal/errutil"
 	"github.com/hyperf/hf/starter/tasks"
 	"github.com/redis/go-redis/v9"
 )
@@ -159,6 +160,16 @@ func millis(d time.Duration) int64 {
 	} // go-redis preserves Redis sentinels -1/-2.
 	return d.Milliseconds()
 }
+
+// Consumer retirement can fail after a normal cancellation. Preserve the
+// whole error tree unless cancellation was the only cause.
+func workerExit(err error) error {
+	if errutil.Only(err, context.Canceled) {
+		return nil
+	}
+	return err
+}
+
 func (p *probe) serve(ctx context.Context) error {
 	ln, err := net.Listen("tcp", "127.0.0.1:18782")
 	if err != nil {
@@ -213,14 +224,28 @@ func (p *probe) serve(ctx context.Context) error {
 	if done != nil {
 		select {
 		case e := <-done:
-			if !errors.Is(e, context.Canceled) {
-				err = errors.Join(err, e)
-			}
+			err = errors.Join(err, workerExit(e))
 		case <-drain.Done():
 			return errors.Join(err, drain.Err())
 		}
 	}
+	if err == nil {
+		_, err = p.retired(drain)
+	}
 	return err
+}
+
+func (p *probe) retired(ctx context.Context) (map[string]int64, error) {
+	stats, err := p.metrics(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, key := range []string{"consumers", "xlen", "pending", "lag", "due", "dead"} {
+		if stats[key] != 0 {
+			return nil, fmt.Errorf("worker stopped with %s=%d", key, stats[key])
+		}
+	}
+	return stats, nil
 }
 
 func (p *probe) claim(ctx context.Context) error {

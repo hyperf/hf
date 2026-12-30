@@ -36,7 +36,7 @@ func TestStreamCleanupPermission(t *testing.T) {
 		name             string
 		exclusive, allow bool
 	}{
-		{"shared", false, false}, {"exclusive", true, true}, {"denied", true, false},
+		{"shared", false, false}, {"exclusive", true, true}, {"denied", true, false}, {"retire", true, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			ctx, stop := context.WithTimeout(t.Context(), 5*time.Second)
@@ -47,6 +47,9 @@ func TestStreamCleanupPermission(t *testing.T) {
 			open := redisstream.New
 			if tc.exclusive {
 				open = redisstream.NewExclusive
+			}
+			if tc.name == "retire" {
+				open = redisstream.NewExclusiveWithCleanup
 			}
 			driver, err := open(cfg)
 			if err != nil {
@@ -66,6 +69,13 @@ func TestStreamCleanupPermission(t *testing.T) {
 					return errors.New("wrong message")
 				}
 				calls++
+				if tc.name == "retire" {
+					// Revoke only this disposable user's retirement permission,
+					// after the driver has checked it and accepted the delivery.
+					if e := p.db.Do(ctx, "ACL", "SETUSER", client.Options().Username, "-xgroup|delconsumer").Err(); e != nil {
+						return e
+					}
+				}
 				stop() // driver ACK is deliberately independent of the handler context
 				return nil
 			})
@@ -82,7 +92,13 @@ func TestStreamCleanupPermission(t *testing.T) {
 			if calls != 1 {
 				t.Fatal("handler did not run exactly once")
 			}
-			if tc.exclusive && !tc.allow {
+			if tc.name == "retire" {
+				groups, e := p.db.XInfoGroups(t.Context(), stream).Result()
+				if e != nil || len(groups) != 1 || groups[0].Consumers != 1 || length != 0 || pel.Count != 0 ||
+					!errors.Is(consumeErr, context.Canceled) || workerExit(consumeErr) == nil || !strings.Contains(detail, "retire consumer") {
+					t.Fatal("consumer retirement error or residual state missing")
+				}
+			} else if tc.exclusive && !tc.allow {
 				cause := strings.ToLower(detail)
 				if !strings.Contains(cause, "xdel") || (!strings.Contains(cause, "noperm") && !strings.Contains(cause, "acl")) || length != 1 {
 					t.Fatal("missing proof of XDEL denial and retained stream entry")
@@ -110,7 +126,7 @@ func limitedClient(t *testing.T, db *redis.Client, stream string, allow bool) *r
 	}
 	args := []any{"ACL", "SETUSER", user, "reset", "on", ">" + password, "~" + stream, "+xadd", "+xgroup|create", "+xreadgroup", "+xautoclaim", "+xpending", "+xclaim", "+xack", "+xinfo|groups", "+eval", "+evalsha"}
 	if allow {
-		args = append(args, "+xdel")
+		args = append(args, "+xdel", "+xgroup|delconsumer")
 	}
 	if err := db.Do(t.Context(), args...).Err(); err != nil {
 		t.Fatal("failed to install scoped test principal")

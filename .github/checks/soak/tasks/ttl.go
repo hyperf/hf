@@ -8,6 +8,7 @@ import (
 	"os"
 	"time"
 
+	"github.com/hyperf/hf/internal/errutil"
 	"github.com/hyperf/hf/starter/tasks"
 )
 
@@ -23,10 +24,21 @@ func (p *probe) ttl(ctx context.Context, preview bool) error {
 	go func() { done <- p.jobs.Work(work); cancel() }()
 	err := p.cycles(work, preview)
 	cancel()
-	if e := <-done; !errors.Is(e, context.Canceled) {
-		err = errors.Join(err, e)
+	if err = errors.Join(err, workerExit(<-done)); err != nil {
+		return err
 	}
-	return err
+	stats, err := p.retired(ctx)
+	if err != nil {
+		return err
+	}
+	want := int64(6)
+	if preview {
+		want = 2
+	}
+	if stats["entries_added"] != want {
+		return fmt.Errorf("unexpected TTL tickets: %d, expected %d", stats["entries_added"], want)
+	}
+	return json.NewEncoder(os.Stdout).Encode(map[string]any{"event": "retired", "stream": stats})
 }
 
 func (p *probe) cycles(ctx context.Context, preview bool) error {
@@ -56,6 +68,7 @@ func (p *probe) cycles(ctx context.Context, preview bool) error {
 		phase := map[string]string{}
 		for {
 			expired := 0
+			observed := true
 			for _, row := range rows {
 				now, err := p.read(ctx, row.ID)
 				if err != nil {
@@ -65,6 +78,9 @@ func (p *probe) cycles(ctx context.Context, preview bool) error {
 					return errors.New("TTL observation gap or clock reversal")
 				}
 				previous[row.ID] = now.Seen
+				if now.Seen-row.Seen < (30 * time.Minute).Milliseconds() {
+					observed = false
+				}
 				if err = row.compare(now); err != nil {
 					return err
 				}
@@ -76,19 +92,21 @@ func (p *probe) cycles(ctx context.Context, preview bool) error {
 					stage = "expired"
 					expired++
 				}
+				event := map[string]any{"round": round, "event": stage, "observation": now}
 				if stage != phase[row.ID] {
 					if stage == "expired" {
 						if phase[row.ID] != "result-only" {
 							return errors.New("missed result-only window")
 						}
-						if _, err = p.jobs.Result(ctx, row.ID); !errors.Is(err, tasks.ErrNotFound) {
+						if _, err = p.jobs.Result(ctx, row.ID); !errutil.Only(err, tasks.ErrNotFound) {
 							return fmt.Errorf("result still visible: %s", row.ID)
 						}
+						event["lookup"] = "not_found"
 					} else {
 						if err = p.jobs.Publish(ctx, row.ID, row.Value); err != nil {
 							return err
 						}
-						if err = p.jobs.Publish(ctx, row.ID, row.Value+"-conflict"); !errors.Is(err, tasks.ErrConflict) {
+						if err = p.jobs.Publish(ctx, row.ID, row.Value+"-conflict"); !errutil.Only(err, tasks.ErrConflict) {
 							return fmt.Errorf("unexpected reuse: %s", row.ID)
 						}
 						after, e := p.read(ctx, row.ID)
@@ -98,15 +116,18 @@ func (p *probe) cycles(ctx context.Context, preview bool) error {
 						if e = row.compare(after); e != nil {
 							return e
 						}
+						event["publish"] = map[string]string{row.Value: "ok", row.Value + "-conflict": "conflict"}
+						event["after"] = after
 					}
 					phase[row.ID] = stage
 				}
-				if err = enc.Encode(map[string]any{"round": round, "event": stage, "observation": now}); err != nil {
+				if err = enc.Encode(event); err != nil {
 					return err
 				}
 			}
-			// End only the short observation. Leave both records untouched.
-			if preview && time.Since(start) >= 30*time.Minute {
+			// Each ID must have a full 30-minute sample span. A preview
+			// provides no evidence of expiry and leaves both records untouched.
+			if preview && observed && time.Since(start) >= 30*time.Minute {
 				return nil
 			}
 			if expired == len(rows) {

@@ -1,6 +1,20 @@
 package main
 
-import "testing"
+import (
+	"context"
+	"errors"
+	"testing"
+)
+
+func TestWorkerExit(t *testing.T) {
+	if workerExit(context.Canceled) != nil {
+		t.Fatal("ordinary cancellation")
+	}
+	failure := errors.New("retire consumer")
+	if !errors.Is(workerExit(errors.Join(context.Canceled, failure)), failure) {
+		t.Fatal("cleanup failure suppressed")
+	}
+}
 
 func TestTaskEvidence(t *testing.T) {
 	row := observation{

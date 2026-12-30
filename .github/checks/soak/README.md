@@ -19,11 +19,13 @@ export SOAK_DIR="$work/db"
 ./check-dependencies.sh "$work"
 ./dependencies.sh start "$SOAK_DIR"
 ./dependencies.sh restart "$SOAK_DIR"
-python3 -B -m unittest -v test_plan
+python3 -B -m unittest -v test_plan tasks.test_retention test_watch
 go test -race -count=1 ./order ./tasks ./rpc
 ~~~
 
 `dependencies.sh` 创建 0700 目录、独占 MySQL 和 Redis。MySQL 关闭网络、X 协议及 binlog，在私有套接字上使用无密码的本地 root。Redis 只开放 0600 的 Unix 套接字，开启 AOF 并逐次同步。使用的回环端口为 18781–18787。先通过 `status` 核对归属。停止只操作已验证的实例，目录会保留。Linux 的 PID 1 必须能回收子进程。
+
+启动前冻结 `GOMAXPROCS` 和 CPU 分配，随实测参数一起登记。默认应用使用一个 Go 逻辑处理器，继承负载进程允许的 CPU 集合。可选 `export GOMAXPROCS=2 SOAK_RPC_CPUS=0,1` 使用 Linux 的 `taskset` 将对照网关与下游固定在 CPU 0，故障网关与下游固定在 CPU 1。两者必须不同且可用。慢于 50 毫秒的网关、传输与下游处理分别写入 `stderr.log`。异常停压时，尚未结算的已完成请求另存为 `inflight.csv`。
 
 ## 短跑与反例
 
@@ -46,7 +48,7 @@ python3 -B verify.py "$work/pilot1" > "$work/pilot1.json"
 
 `order negative` 在独立新库的事务内制造漏单、重复通知和字段错误，逐项回滚并检查正常对照。`negatives.py` 仅更改冒烟证据的独立副本。订单故障命令按三笔订单分别触发死锁、成功提交后断开回执、发布进程退出、死信记录失败、重投、旧代票据、消费提交后退出和接管。预期客户端可报告 EOF。Redis 恢复命令在结果首次写入后退出子进程，核查重试和第二消费组的未确认票据。
 
-验证清理权限时，使用另一对新建依赖，先核对实例。命令只在显式开启时创建临时的单流用户。出现权限错误必须保持票据待确认。检查三次，任一非预期结果立即中止。
+验证清理权限时，使用另一对新建依赖，先核对实例。命令只在显式开启时创建临时的单流用户。撤销 XDEL 权限时必须保持票据待确认。另在接收后撤销 DELCONSUMER，已确认的票据应已清除，消费者应保留，退出错误必须同时保留取消和清理失败。检查三次，任一非预期结果立即中止。
 
 ~~~bash
 ./dependencies.sh start "$work/acl"
@@ -75,5 +77,7 @@ python3 -B verify.py "$work/long1" > "$work/long1.json"
 ~~~
 
 长时间模式默认观察 98 小时，每 6 小时最后 10 分钟为峰值，四类 HTTP 故障在前 96 小时按 8 小时间隔轮转三次。另行按登记的时间线逐个运行数据库和队列故障命令并核对独立日志。长时间模式不会自动发布进度或批准版本。TTL 观察从真实写入时间跟踪两个 ID 的同值及异值重用，等待两轮结果自然消失后再次写入。必要时继续等待，超过 15 秒的 TTL 观测缺口会失败。
+
+在 UTC 同步、只读挂载实时输出目录的另一台机器上，首次看到 `heartbeat.json` 即运行 `python3 -B watch.py /mnt/readonly/long1 long1`。监视器每 200 毫秒轮询，要求文件原子可见，心跳年龄小于 2 秒，时钟超前不超过 0.5 秒。缺序、迟发、全局请求进度落后 5 秒或停止标志都会报错。结束阶段最多允许 75 秒写完退出记录。由独立托管服务对异常退出、读挂载阻塞或监视器自身失联告警并触发停压。监视器只读，晚接入仅检查请求文件尾部和后续记录。退出码 0 仅表示收尾标志正常。
 
 恢复会话先执行 `python3 -B status.py "$work/long1"` 核对存活、启动标识及心跳，再复核已采集的负载与业务数据。停止可在运行目录创建 `STOP`。有缺口的轮次须单独保留，禁止拼接。结束后核实 `exit.json` 和端口，再执行 `./dependencies.sh stop "$SOAK_DIR"`。本工具未提供机外托管、制品归档服务或正式准入自动审批。

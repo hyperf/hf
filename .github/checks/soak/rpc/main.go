@@ -36,15 +36,27 @@ func must(err error) {
 	}
 }
 
+// Record long calls on each side of the loopback connection. A deadline
+// alone cannot distinguish pre-transport, peer and response-side delays.
+func observeSlow(stage, id string, start time.Time) {
+	elapsed := time.Since(start)
+	if elapsed >= 50*time.Millisecond {
+		fmt.Fprintf(os.Stderr, "role=%s id=%s phase=%s start_ns=%d elapsed_us=%d\n",
+			os.Args[1], id, stage, start.UnixNano(), elapsed.Microseconds())
+	}
+}
+
 func report(w http.ResponseWriter, _ *http.Request) {
 	var m runtime.MemStats
 	runtime.ReadMemStats(&m)
 	s := recorder.Snapshot()
-	must(json.NewEncoder(w).Encode(map[string]any{
+	if err := json.NewEncoder(w).Encode(map[string]any{
 		"pid": os.Getpid(), "heap": m.HeapAlloc, "gc": m.NumGC, "goroutines": runtime.NumGoroutine(),
 		"active": active.Load(), "received": received.Load(), "finished": finished.Load(),
 		"alerts": alerts.Load(), "dropped": dropped.Load(), "spans": s.Calls, "errors": s.Errors,
-	}))
+	}); err != nil {
+		dropped.Add(1)
+	}
 }
 
 type events struct{}
@@ -95,7 +107,9 @@ func peer(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("POST /rpc", func(w http.ResponseWriter, r *http.Request) {
 		received.Add(1)
-		fmt.Println(r.Header.Get("X-Soak-Id"))
+		id := r.Header.Get("X-Soak-Id")
+		defer observeSlow("peer", id, time.Now())
+		fmt.Println(id)
 		switch r.Header.Get("X-Soak-Mode") {
 		case "fail":
 			w.WriteHeader(503)
@@ -116,6 +130,7 @@ type requestKey struct{}
 
 func (t transport) RoundTrip(r *http.Request) (*http.Response, error) {
 	in := r.Context().Value(requestKey{}).(input)
+	defer observeSlow("transport", in.ID, time.Now())
 	r = r.Clone(r.Context())
 	r.Header.Set("X-Soak-Id", in.ID)
 	r.Header.Set("X-Soak-Mode", in.Mode)
@@ -145,6 +160,7 @@ func gateway(mux *http.ServeMux, addr string) {
 			nodes = discovery.New()
 		}
 		ctx := telemetry.With(context.WithValue(r.Context(), requestKey{}, in), telemetry.Meta{RequestID: in.ID})
+		defer observeSlow("gateway", in.ID, time.Now())
 		reply, err := c.CallWithPool(ctx, rpc.Call{Method: "/quote", Params: in, Idempotent: true}, nodes, nil)
 		switch {
 		case errors.Is(err, governance.ErrOpen):

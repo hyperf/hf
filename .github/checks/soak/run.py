@@ -42,8 +42,12 @@ def owner(role, pid):
 
 def start(role):
     binary, *args = COMMAND[role]
+    command = [BIN/binary, *args]
+    if binary == "rpc" and RPC_CPUS:
+        cpu = RPC_CPUS[int(role.startswith("target"))]
+        command = ["taskset", "-c", str(cpu), *command]
     with open(role+".log", "ab") as out, open("stderr.log", "ab") as err:
-        child = subprocess.Popen([BIN/binary, *args], stdout=out, stderr=err)
+        child = subprocess.Popen(command, stdout=out, stderr=err)
     PROCESSES[role] = child
 
     def ready():
@@ -145,7 +149,11 @@ def dispatch(timers, cancelled, start, row):
             return
         try:
             require(not cancelled.is_set(), "pressure stopped")
-            result.set_result(send(planned, *row))
+            sample = send(planned, *row)
+            expected = 422 if sample[1] in ("control", "target") and sample[2]%100 == 0 else 200
+            if sample[-2:] != (expected, str(sample[2])):
+                cancelled.set()
+            result.set_result(sample)
         except BaseException as exc:
             cancelled.set()
             result.set_exception(exc)
@@ -159,6 +167,21 @@ def timer_pools(stack):
     cpus = sorted(os.sched_getaffinity(0))[:4]
     return [stack.enter_context(futures.ThreadPoolExecutor(
         12, initializer=os.sched_setaffinity, initargs=(0, {cpu}))) for cpu in cpus]
+
+
+@contextmanager
+def save_inflight(queue):
+    # Thread pools join before this handler. Keep responses that completed
+    # during cancellation separate from the last successfully settled batch.
+    try:
+        yield
+    except BaseException:
+        with open("inflight.csv", "x") as out:
+            writer = csv.writer(out)
+            for future in queue:
+                if future.done() and not future.cancelled() and future.exception() is None:
+                    writer.writerow(future.result())
+        raise
 
 
 def run_load(kind, seconds):
@@ -175,7 +198,7 @@ def run_load(kind, seconds):
     start_time = time.monotonic()+.5
     atomic("start.json", dict(mono=start_time, utc=time.time()+start_time-time.monotonic()))
     with open("requests.csv", "x", buffering=1) as out, open("online.log", "x") as online, \
-            ExitStack() as stack, futures.ThreadPoolExecutor(2) as admin, gate() as cancelled:
+            save_inflight(queue), ExitStack() as stack, futures.ThreadPoolExecutor(2) as admin, gate() as cancelled:
         timers = timer_pools(stack)
         writer = csv.writer(out)
 
@@ -341,7 +364,14 @@ if __name__ == "__main__":
         require(exclusive, "long runs need default exclusive retention")
         require(length >= 96*3600, "minimum 96h")
     os.umask(0o077)
-    os.environ["GOMAXPROCS"] = "1"
+    procs = int(os.environ.get("GOMAXPROCS", "1"))
+    require(procs > 0, "GOMAXPROCS must be positive")
+    os.environ["GOMAXPROCS"] = str(procs)
+    pair = os.environ.get("SOAK_RPC_CPUS")
+    RPC_CPUS = [int(n) for n in pair.split(",")] if pair else []
+    if RPC_CPUS:
+        require(len(RPC_CPUS) == 2 and len(set(RPC_CPUS)) == 2 and
+                set(RPC_CPUS) <= os.sched_getaffinity(0), "two distinct available RPC CPUs required")
     lock = (DB/".hf-soak").open("rb")
     fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
     instance = (DB/".run.lock").open("a")
@@ -355,12 +385,18 @@ if __name__ == "__main__":
     require([f"{v}  {n}" for n,v in hashes.items()] == (BIN/"SHA256SUMS").read_text().splitlines(),
             "build artifact hashes")
     atomic("config.json", dict(protocol=2, run=RUN, kind=args.kind, exclusive=exclusive, seconds=length, binaries=hashes, source=source,
-                               gomaxprocs=1, cpus=sorted(os.sched_getaffinity(0)), framework=framework))
+                               gomaxprocs=procs, rpc_cpus=RPC_CPUS, cpus=sorted(os.sched_getaffinity(0)), framework=framework))
     signal.signal(signal.SIGTERM, abort)
     try:
         try:
             run(args.kind, length)
-        finally:
+        except BaseException as cause:
+            try:
+                finish()
+            except BaseException as cleanup:
+                cause.add_note(f"cleanup: {cleanup!r}")
+            raise
+        else:
             finish()
         final = {n: digest(BIN/n) for n in hashes}
         scripts = {n: digest(HERE/n) for n in source}

@@ -52,7 +52,7 @@ func (p *probe) crash(ctx context.Context) error {
 	return p.jobs.Work(ctx)
 }
 
-func (p *probe) drill(ctx context.Context) error {
+func (p *probe) drill(ctx context.Context) (result error) {
 	if err := p.claim(ctx); err != nil {
 		return err
 	}
@@ -112,8 +112,15 @@ func (p *probe) drill(ctx context.Context) error {
 	work, cancel := context.WithTimeout(ctx, 40*time.Second)
 	done := make(chan error, 1)
 	go func() { done <- p.jobs.Work(work); cancel() }()
-	defer func() { cancel(); <-done }()
 	enc := json.NewEncoder(os.Stdout)
+	var ack int64
+	defer func() {
+		cancel()
+		result = errors.Join(result, workerExit(<-done))
+		if result == nil {
+			result = enc.Encode(map[string]any{"at": time.Now().UTC(), "elapsed_ms": time.Since(start).Milliseconds(), "slow_ack": ack, "recovered": true})
+		}
+	}()
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	for {
@@ -160,9 +167,9 @@ func (p *probe) drill(ctx context.Context) error {
 	if err != nil || len(rangeRows) != 2 || rangeRows[0].ID != original || rangeRows[1].ID != second {
 		return fmt.Errorf("slow group entries missing: %v", err)
 	}
-	ack, err := p.db.XAck(ctx, stream, "slow", original, second).Result()
+	ack, err = p.db.XAck(ctx, stream, "slow", original, second).Result()
 	if err != nil || ack != 2 {
 		return fmt.Errorf("slow ACK=%d err=%v", ack, err)
 	}
-	return enc.Encode(map[string]any{"at": time.Now().UTC(), "elapsed_ms": time.Since(start).Milliseconds(), "slow_ack": ack, "recovered": true})
+	return nil
 }
