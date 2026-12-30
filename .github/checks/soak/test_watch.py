@@ -54,6 +54,12 @@ class MonitorTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "dispatch stalled"):
             self.watch.poll(1000.3)
 
+    def test_native_protocol_preserves_launch_cap(self):
+        self.write("config", dict(self.cfg, protocol=4))
+        self.csv.write_bytes(b"steady,control,1,0,100.000001,105,200,1\r\n")
+        with self.assertRaisesRegex(ValueError, "launch delay"):
+            Watch(self.path, "abc").poll(1000.2)
+
     def test_end_cannot_reset_drain_budget(self):
         self.write("config", dict(self.cfg, protocol=3))
         self.write("start", dict(utc=964, mono=69964))

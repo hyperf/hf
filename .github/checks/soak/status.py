@@ -14,7 +14,7 @@ from verify import get
 def status(directory):
     os.chdir(directory)
     cfg = get("config")
-    require(not Path("STOP").exists() and not Path("failure.txt").exists(), "aborted")
+    require(not any(Path(p).exists() for p in ("STOP", "failure.txt", "first-error.json")), "aborted")
     if Path("exit.json").exists():
         raise SystemExit("Run ended. Use verify.py on the closed files.")
     owners = get("owners")

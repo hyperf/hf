@@ -17,4 +17,8 @@ for name in rpc order tasks; do
     go build -trimpath -buildvcs=false -mod=readonly -o "$out/$name" "./$name"
     go version -m "$out/$name" >> "$out/build.txt"
 done
-(cd "$out"; sha256sum rpc order tasks > SHA256SUMS)
+flags=(-std=c11 -O2 -Wall -Wextra -Werror -fPIC -shared)
+cc --version >> "$out/build.txt"
+echo "cc ${flags[*]} launch.c" >> "$out/build.txt"
+cc "${flags[@]}" -o "$out/launch.so" launch.c
+(cd "$out"; sha256sum rpc order tasks launch.so > SHA256SUMS)

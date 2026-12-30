@@ -12,12 +12,11 @@ import socket
 import subprocess
 import sys
 import time
-import threading
 from contextlib import ExitStack, contextmanager
 
 from faults import inject, require, wait_until
 from monitor import PORT, atomic, metrics, process
-from timing import StopSignal, timed_get
+from timing import StopSignal, compete, configure, prepare, read_reply
 from workload import MAX_LATE_MS, GROUPS, schedule, step, validate
 
 HERE = Path(__file__).resolve().parent
@@ -103,8 +102,6 @@ def gate(cancelled):
     except BaseException as exc:
         cancelled.fail(exc)
         raise
-    finally:
-        cancelled.set()
 
 
 def wait_for_slot(planned, cancelled):
@@ -121,11 +118,15 @@ def probe_at(planned, cancelled, second, mode):
     inject(second, mode, rotate, cancelled)
 
 
-def send(slot, cancelled, offset, phase, role, key):
+def request_path(role, key):
     business = role in ("control", "target") and key%100 == 0
     path = "/q999/x" if role in ("control", "target") else "/"+role
     path = f"{path}?id={key}"+("&mode=business" if business else "")
-    status, body = timed_get(slot, cancelled, path)
+    return path
+
+
+def read_sample(slot, sock, offset, phase, role, key):
+    status, body = read_reply(slot, sock)
     late = (slot["written_ns"]-slot["planned_ns"])/1e6
     latency = (slot["read_ns"]-slot["planned_ns"])/1e6
     return phase, role, key, round(offset, 6), late, latency, status, body
@@ -136,7 +137,8 @@ def dispatch(timers, cancelled, start, row):
     # irreversible claim per slot also covers connection errors and timeouts.
     planned = start+row[0]
     result = futures.Future()
-    claim = threading.Lock()
+    result.set_running_or_notify_cancel()
+    prepared = prepare(row[2], request_path(*row[2:]))
 
     slot = dict(role=row[2], key=row[3], planned_ns=round(planned*1e9),
                 queued_ns=time.monotonic_ns(), delivery="unsent", timers=[])
@@ -144,20 +146,12 @@ def dispatch(timers, cancelled, start, row):
     cancelled.outstanding[result] = slot
 
     def wake(cpu):
-        attempt = dict(entered_ns=time.monotonic_ns(), cpu=cpu, tid=threading.get_native_id())
-        slot["timers"].append(attempt)
         try:
-            wait_for_slot(planned, cancelled)
-        except RuntimeError:
-            attempt["cancelled_ns"] = time.monotonic_ns()
-            result.cancel()
-            return
-        attempt["awake_ns"] = time.monotonic_ns()
-        if not claim.acquire(blocking=False) or not result.set_running_or_notify_cancel():
-            return
-        slot.update(claimed_ns=time.monotonic_ns(), winner=cpu, tid=attempt["tid"], utc_ns=time.time_ns())
-        try:
-            sample = send(slot, cancelled, *row)
+            sock = compete(slot, cancelled, cpu, prepared)
+            if sock is None:
+                return
+            with sock:
+                sample = read_sample(slot, sock, *row)
             expected = 422 if sample[1] in ("control", "target") and sample[2]%100 == 0 else 200
             if sample[-2:] != (expected, str(sample[2])):
                 cancelled.fail(ValueError(sample), slot)
@@ -167,8 +161,14 @@ def dispatch(timers, cancelled, start, row):
             cancelled.fail(exc, slot)
             result.set_exception(exc)
 
+    def check_worker(job):
+        # A broken executor (e.g. rejected CPU affinity) can fail before
+        # invoking wake. Stop the run instead of silently losing a timer.
+        if job.cancelled() or job.exception() is not None:
+            cancelled.fail(job.exception() if not job.cancelled() else futures.CancelledError(), slot)
+
     for cpu, timer in timers.items():
-        timer.submit(wake, cpu)
+        timer.submit(wake, cpu).add_done_callback(check_worker)
     return result
 
 
@@ -184,6 +184,12 @@ def save_inflight(queue, cancelled):
     # during cancellation separate from the last successfully settled batch.
     try:
         yield
+        # Now that all pools have joined, include any late failure from a
+        # losing timer or an admin callback before permitting end.json.
+        if cancelled.cause is not None:
+            raise cancelled.cause
+        require(not cancelled.is_set(), "pressure stopped")
+        cancelled.set()
     except BaseException as exc:
         cancelled.fail(exc)
         try:
@@ -259,6 +265,7 @@ def run_load(kind, seconds):
             while True:
                 guard()
                 settle()
+                require(not cancelled.is_set(), "pressure stopped")
                 left = deadline-time.monotonic()
                 if left <= 0:
                     break
@@ -357,7 +364,11 @@ def run(kind, seconds):
 
 def finish():
     errors = []
-    Path("stop-monitor").touch()
+    try:
+        Path("stop-monitor").touch()
+    except OSError as exc:
+        # A full evidence volume must not bypass child shutdown.
+        errors.append(f"stop-monitor marker: {exc}")
     if "monitor" in PROCESSES:
         try:
             require(PROCESSES["monitor"].wait(5) == 0, "monitor failed")
@@ -418,13 +429,14 @@ if __name__ == "__main__":
     fcntl.flock(instance, fcntl.LOCK_EX | fcntl.LOCK_NB)
     args.out.mkdir()
     os.chdir(args.out)
-    source = {str(p.relative_to(HERE)): digest(p) for p in HERE.rglob("*") if p.suffix in (".go", ".py", ".sh")}
-    hashes = {n: digest(BIN/n) for n in ("rpc", "order", "tasks")}
+    source = {str(p.relative_to(HERE)): digest(p) for p in HERE.rglob("*") if p.suffix in (".go", ".py", ".sh", ".c")}
+    hashes = {n: digest(BIN/n) for n in ("rpc", "order", "tasks", "launch.so")}
     framework = os.environ["SOAK_SHA"]
     require(len(framework) == 40 and framework in (BIN/"build.txt").read_text().splitlines(), "build SHA")
     require([f"{v}  {n}" for n,v in hashes.items()] == (BIN/"SHA256SUMS").read_text().splitlines(),
             "build artifact hashes")
-    atomic("config.json", dict(protocol=3, run=RUN, kind=args.kind, exclusive=exclusive, seconds=length, binaries=hashes, source=source,
+    configure(BIN/"launch.so")
+    atomic("config.json", dict(protocol=4, run=RUN, kind=args.kind, exclusive=exclusive, seconds=length, binaries=hashes, source=source,
                                gomaxprocs=procs, rpc_cpus=RPC_CPUS, cpus=sorted(os.sched_getaffinity(0)), framework=framework))
     signal.signal(signal.SIGTERM, abort)
     try:
@@ -443,5 +455,8 @@ if __name__ == "__main__":
         require(final == hashes and scripts == source, "binary or source changed")
         atomic("complete.json", dict(utc=time.time(), binaries=final, source=scripts))
     except BaseException as e:
-        Path("failure.txt").write_text(repr(e))
+        try:
+            Path("failure.txt").write_text(repr(e))
+        except OSError as exc:
+            e.add_note(f"failure evidence: {exc}")
         raise

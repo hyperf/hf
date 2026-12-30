@@ -2,7 +2,11 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import chdir
 from http.server import BaseHTTPRequestHandler, HTTPServer
+import ctypes
 import json
+import os
+import socket
+import subprocess
 from pathlib import Path
 import tempfile
 import threading
@@ -16,41 +20,57 @@ import timing
 import verify
 
 
+def setUpModule():
+    source = Path(__file__).resolve().parent
+    directory = tempfile.TemporaryDirectory()
+    unittest.addModuleCleanup(directory.cleanup)
+    dest = Path(directory.name)
+    cc = ["cc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror"]
+    subprocess.run([*cc, "-o", dest/"test", source/"launch_test.c"], check=True)
+    subprocess.run([dest/"test"], check=True)
+    subprocess.run([*cc, "-fPIC", "-shared", "-o", dest/"launch.so", source/"launch.c"], check=True)
+    timing.configure(dest/"launch.so")
+
+
 def example():
-    return dict(role="control", key=738, planned_ns=1_000_000_000, delivery="unsent")
+    return dict(role="control", key=738, planned_ns=1_000_000_000, delivery="unsent", timers=[])
 
 
 class TimingTests(unittest.TestCase):
-    def test_before_http(self):
-        for late in (100_000_001, 101_506_000):
-            slot = example()
-            with patch.object(timing.time, "monotonic_ns", return_value=slot["planned_ns"]+late), \
-                    patch.object(timing, "LoadConnection") as connection:
-                with self.assertRaisesRegex(RuntimeError, "launch delay control 738"):
-                    timing.timed_get(slot, timing.StopSignal(), "/")
-                connection.assert_not_called()
-            self.assertEqual(slot["delivery"], "unsent")
+    def test_stop_before_wake(self):
+        for via_file in (True, False):
+            with tempfile.TemporaryDirectory() as directory, chdir(directory), socket.socket() as listener:
+                listener.bind(("127.0.0.1", 0))
+                listener.listen()
+                listener.setblocking(False)
+                stop = timing.StopSignal()
+                with patch.dict(timing.PORT, control=listener.getsockname()[1]), ThreadPoolExecutor(2) as pool:
+                    job = run.dispatch({0: pool, 1: pool}, stop, time.monotonic()+.1,
+                                       (0, "steady", "control", 738))
+                    if via_file:
+                        Path("STOP").touch()
+                    else:
+                        stop.set()
+                    with self.assertRaisesRegex(RuntimeError, "pressure stopped"):
+                        job.result(timeout=2)
+                with self.assertRaises(BlockingIOError):
+                    listener.accept()
+                self.assertEqual(stop.recent[0]["delivery"], "unsent")
 
-    def test_recheck_after_connect(self):
-        slot = example()
-        conn = timing.LoadConnection(slot, timing.StopSignal())
-        wire = Mock()
-        with patch.object(conn, "connect", side_effect=lambda: setattr(conn, "sock", wire)), \
-                patch.object(timing.time, "monotonic_ns", side_effect=[1_000_001_000, 1_100_000_000, 1_100_000_001]):
-            with self.assertRaisesRegex(RuntimeError, "write_gate_ns"):
-                conn.send(b"request")
-        wire.sendall.assert_not_called()
-        self.assertEqual(slot["delivery"], "unsent")
-
-    def test_write_failure_not_classified_as_unsent(self):
-        slot = example()
-        conn = timing.LoadConnection(slot, timing.StopSignal())
-        conn.sock = Mock()
-        conn.sock.sendall.side_effect = BrokenPipeError()
-        with patch.object(timing.time, "monotonic_ns", return_value=1_100_000_000):
-            with self.assertRaises(BrokenPipeError):
-                conn.send(b"request")
-        self.assertEqual(slot["delivery"], "unknown")
+    def test_refused_connect_stops_without_leaking(self):
+        with tempfile.TemporaryDirectory() as directory, chdir(directory), socket.socket() as reserved:
+            reserved.bind(("127.0.0.1", 0))
+            stop = timing.StopSignal()
+            before = len(os.listdir("/proc/self/fd"))
+            with patch.dict(timing.PORT, control=reserved.getsockname()[1]), ThreadPoolExecutor(4) as pool:
+                job = run.dispatch(dict.fromkeys(range(4), pool), stop, time.monotonic()+.04,
+                                   (0, "steady", "control", 738))
+                with self.assertRaises(ConnectionRefusedError):
+                    job.result(timeout=2)
+            self.assertEqual(len(os.listdir("/proc/self/fd")), before)
+            self.assertTrue(stop.is_set())
+            self.assertEqual(stop.recent[0]["delivery"], "unsent")
+            self.assertTrue(stop.recent[0]["first_native_error"])
 
     def test_replay_late_slot_preserves_first_failure(self):
         with tempfile.TemporaryDirectory() as directory, chdir(directory):
@@ -71,15 +91,37 @@ class TimingTests(unittest.TestCase):
             self.assertEqual(len(slots[0]["timers"]), 2)
             self.assertEqual(slots[0]["delivery"], "unsent")
 
-    def test_write_crossing_limit_stops_with_delivery_evidence(self):
-        slot = example()
-        conn = timing.LoadConnection(slot, timing.StopSignal())
-        conn.sock = Mock()
-        with patch.object(timing.time, "monotonic_ns", side_effect=[1_100_000_000, 1_100_000_001]):
-            with self.assertRaisesRegex(RuntimeError, "unverified launch"):
-                conn.send(b"request")
-        conn.sock.sendall.assert_called_once()
-        self.assertEqual(slot["delivery"], "written")
+    def test_cancelled_sibling_cannot_replace_native_failure(self):
+        with tempfile.TemporaryDirectory() as directory, chdir(directory):
+            stop = timing.StopSignal()
+            slot = example()
+            with self.assertRaisesRegex(RuntimeError, "launch delay") as failure:
+                timing.compete(slot, stop, 0, timing.prepare("control", "/"))
+            self.assertTrue(stop.is_set())
+            stop.fail(RuntimeError("secondary"))
+            stop.fail(failure.exception, slot)
+            self.assertIs(stop.cause, failure.exception)
+            self.assertIn("launch delay", Path("first-error.json").read_text())
+
+    def test_failure_during_join_cannot_complete(self):
+        with tempfile.TemporaryDirectory() as directory, chdir(directory):
+            stop = timing.StopSignal()
+            with self.assertRaisesRegex(ValueError, "late worker failure"):
+                with run.save_inflight(set(), stop):
+                    stop.fail(ValueError("late worker failure"))
+            self.assertTrue(Path("first-error.json").exists())
+
+    def test_monitor_marker_error_still_stops_owned_processes(self):
+        with tempfile.TemporaryDirectory() as directory, chdir(directory):
+            Path("stop-monitor").mkdir()
+            child = Mock()
+            child.poll.return_value = 0
+            with patch.dict(run.PROCESSES, {"order": child}, clear=True), \
+                    patch.object(Path, "touch", side_effect=OSError("no space")), \
+                    patch.object(run, "stop") as stop:
+                with self.assertRaisesRegex(ValueError, "no space"):
+                    run.finish()
+                stop.assert_called_once_with("order")
 
     def test_failure_survives_ring_eviction(self):
         with tempfile.TemporaryDirectory() as directory, chdir(directory):
@@ -133,28 +175,62 @@ class TimingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "invalid service interval"):
             verify.continuity(9, 10, rows, True)
 
-    def test_unexpected_status_stops_load(self):
-        def deadline(slot, stop, offset, phase, role, key):
-            slot["delivery"] = "reply"
-            return phase, role, key, offset, 1, 201, 504, "deadline"
+    def test_real_reply_and_failure_record(self):
+        for status in (200, 504):
+            with self.subTest(status=status):
+                hits = []
 
-        plan = [(0, None, [(0, "steady", "target", 8026)])]
-        with tempfile.TemporaryDirectory() as directory, chdir(directory), \
-                patch.object(run, "guard"), patch.object(run, "schedule", return_value=plan), \
-                patch.object(run, "send", side_effect=deadline):
-            with self.assertRaisesRegex(ValueError, "504"):
-                run.run_load("smoke", 1)
-            failure = json.loads(Path("first-error.json").read_text())
-            self.assertEqual((failure["role"], failure["key"]), ("target", 8026))
-            self.assertIn("504", Path("requests.csv").read_text())
-            self.assertFalse(Path("end.json").exists())
+                class Handler(BaseHTTPRequestHandler):
+                    def do_GET(self):
+                        hits.append(self.path)
+                        self.send_response(status)
+                        self.end_headers()
+                        self.wfile.write(b"8026" if status == 200 else b"deadline")
+
+                    def log_message(self, *args):
+                        pass
+
+                plan = [(0, None, [(0, "steady", "target", 8026)])]
+                with tempfile.TemporaryDirectory() as directory, chdir(directory), \
+                        HTTPServer(("127.0.0.1", 0), Handler) as server, \
+                        patch.dict(timing.PORT, target=server.server_port), \
+                        patch.object(run, "guard"), patch.object(run, "schedule", return_value=plan):
+                    server.timeout = 3
+                    worker = threading.Thread(target=server.handle_request)
+                    worker.start()
+                    try:
+                        if status == 504:
+                            with self.assertRaisesRegex(ValueError, "504"):
+                                run.run_load("smoke", 1)
+                            error = json.loads(Path("first-error.json").read_text())
+                            self.assertEqual((error["role"], error["key"]), ("target", 8026))
+                            self.assertIn("504", error["reason"])
+                            contents = Path("requests.csv").read_text() + Path("inflight.csv").read_text()
+                            self.assertEqual(contents.count(",504,deadline"), 1)
+                            self.assertFalse(Path("end.json").exists())
+                        else:
+                            counts, _ = run.run_load("smoke", 1)
+                            self.assertEqual(counts["target"], 1)
+                            self.assertTrue(Path("end.json").exists())
+                            self.assertFalse(Path("first-error.json").exists())
+                    finally:
+                        worker.join(4)
+                    self.assertEqual(hits, ["/q999/x?id=8026"])
 
     def test_only_one_write(self):
+        self.check_one_write(False)
+
+    def test_write_while_python_holds_gil(self):
+        # Force a pause after prequeueing, spanning the whole launch window.
+        # The local server is also Python, so reads must wait for the GIL.
+        self.check_one_write(True)
+
+    def check_one_write(self, hold):
         hits = []
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
-                hits.append(self.path)
+                hits.append((self.path, self.headers.get("Host"), self.headers.get("Accept-Encoding")))
                 self.send_response(200)
                 self.end_headers()
                 self.wfile.write(b"738")
@@ -171,18 +247,30 @@ class TimingTests(unittest.TestCase):
             cancelled = timing.StopSignal()
             try:
                 with ThreadPoolExecutor(4) as pool:
-                    job = run.dispatch(dict.fromkeys(range(4), pool), cancelled, time.monotonic()+.05,
+                    due = time.monotonic()+(.25 if hold else .05)
+                    job = run.dispatch(dict.fromkeys(range(4), pool), cancelled, due,
                                        (0, "steady", "control", 738))
+                    if hold:
+                        pause = ctypes.PyDLL(None).usleep
+                        pause.argtypes, pause.restype = [ctypes.c_uint], ctypes.c_int
+                        time.sleep(max(0, due-.04-time.monotonic()))
+                        begin = time.monotonic_ns()
+                        self.assertEqual(pause(160000), 0)
                     row = job.result(timeout=4)
             finally:
                 worker.join(3)
             self.assertEqual(row[-2:], (200, "738"))
-            self.assertEqual(hits, ["/q999/x?id=738"])
+            self.assertEqual(hits, [("/q999/x?id=738", f"127.0.0.1:{server.server_port}", "identity")])
             slot = cancelled.recent[0]
             self.assertEqual(len(slot["timers"]), 4)
             self.assertEqual(slot["delivery"], "reply")
             times = [slot[k+"_ns"] for k in ("queued", "planned", "claimed", "call", "connect",
-                                              "connected", "write_gate", "written", "headers", "read")]
+                                              "connected", "write_gate", "written", "python_return", "headers", "read")]
+            if hold:
+                self.assertTrue(all(t["entered_ns"] <= begin for t in slot["timers"]))
+                self.assertLess(begin, slot["planned_ns"])
+                self.assertLessEqual(slot["written_ns"]-slot["planned_ns"], 100_000_000)
+                self.assertGreater(slot["python_return_ns"]-slot["planned_ns"], 100_000_000)
             self.assertEqual(times, sorted(times))
             self.assertEqual(row[4], (slot["written_ns"]-slot["planned_ns"])/1e6)
 

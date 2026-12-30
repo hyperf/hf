@@ -182,18 +182,20 @@ def analyze():
     require(not Path("failure.txt").exists() and not Path("STOP").exists(), "aborted")
     require(set(get("exit")) == set(PORT)|{"monitor"}|({"ttl"} if kind in ("pilot","long") else set()) and all(v==0 for v in get("exit").values()), "exit")
     require(not Path("first-error.json").exists(), "recorded load failure")
-    require(cfg.get("protocol") in (None, 2, 3), "unexpected protocol")
-    if cfg.get("protocol") in (2, 3):
+    require(cfg.get("protocol") in (None, 2, 3, 4), "unexpected protocol")
+    if cfg.get("protocol") in (2, 3, 4):
         complete = get("complete")
         require(complete["binaries"] == cfg["binaries"] and complete["source"] == cfg["source"],
                 "fingerprint changed")
+    if cfg.get("protocol") == 4:
+        require("launch.so" in cfg["binaries"] and "launch.c" in cfg["source"], "missing native launcher")
     duration = end["mono"]-start["mono"]
     require(duration >= seconds and abs(duration-(end["utc"]-start["utc"])) <= .5, "duration")
     drained = get("drained")["mono"]
     # Count pending clients and final validation against the same deadline.
     drainage = drained - (start["mono"] + seconds)
     require(end["mono"] <= drained and 0 <= drainage <= 5, "drain budget")
-    report = continuity(start["mono"], end["mono"], records("samples"), cfg.get("protocol") == 3)
+    report = continuity(start["mono"], end["mono"], records("samples"), cfg.get("protocol") in (3, 4))
     if kind in ("pilot","long"):
         from retention import check_ttl
         require(cfg["exclusive"] and seconds >= (1800 if kind == "pilot" else 96*3600), "not a complete observation")

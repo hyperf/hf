@@ -1,4 +1,4 @@
-"""Read-only v2/v3 observer on a separate, UTC-synchronized host.
+"""Read-only v2/v3/v4 observer on a separate, UTC-synchronized host.
 
 Start as soon as heartbeat.json is visible. A successful exit signals closure
 only. Run verify.py independently on the finished evidence.
@@ -20,7 +20,7 @@ class Watch:
     def __init__(self, directory, run):
         self.root = directory
         self.cfg = self.read("config")
-        check(self.cfg["protocol"] in (2, 3) and self.cfg["run"] == run, "unexpected protocol or run")
+        check(self.cfg["protocol"] in (2, 3, 4) and self.cfg["run"] == run, "unexpected protocol or run")
         self.previous = None
         self.position = None
         self.latest = 0
