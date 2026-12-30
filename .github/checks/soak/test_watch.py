@@ -54,6 +54,15 @@ class MonitorTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "dispatch stalled"):
             self.watch.poll(1000.3)
 
+    def test_end_cannot_reset_drain_budget(self):
+        self.write("config", dict(self.cfg, protocol=3))
+        self.write("start", dict(utc=964, mono=69964))
+        self.csv.write_bytes(b"steady,control,320,31.9,10,15,200,320\r\n")
+        self.write("end", dict(utc=999, mono=69999))
+        self.write("drained", dict(utc=1001.01, mono=70001.01))
+        with self.assertRaisesRegex(ValueError, "drain budget"):
+            Watch(self.path, "abc").poll(1000.4)
+
     def test_markers(self):
         with self.assertRaisesRegex(ValueError, "unexpected"):
             Watch(self.path, "other")
@@ -75,7 +84,7 @@ class MonitorTest(unittest.TestCase):
             observer.poll(1005)
         self.write("exit", exits)
         self.assertTrue(observer.poll(1005))
-        for name in ("STOP", "failure.txt"):
+        for name in ("STOP", "failure.txt", "first-error.json"):
             (self.path / name).touch()
             with self.assertRaisesRegex(ValueError, "aborted"):
                 observer.poll(1005)

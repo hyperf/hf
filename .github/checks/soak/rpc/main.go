@@ -25,7 +25,7 @@ import (
 )
 
 var (
-	recorder                                    = telemetry.NewRecorder()
+	recorder                                    = telemetry.NewRecorder(traceDispatch)
 	active, received, finished, alerts, dropped atomic.Int64
 	validID                                     = regexp.MustCompile("^[0-9]{1,15}$")
 )
@@ -38,11 +38,11 @@ func must(err error) {
 
 // Record long calls on each side of the loopback connection. A deadline
 // alone cannot distinguish pre-transport, peer and response-side delays.
-func observeSlow(stage, id string, start time.Time) {
+func (l traceLog) observeSlow(stage, id string, start time.Time) {
 	elapsed := time.Since(start)
 	if elapsed >= 50*time.Millisecond {
 		fmt.Fprintf(os.Stderr, "role=%s id=%s phase=%s start_ns=%d elapsed_us=%d\n",
-			os.Args[1], id, stage, start.UnixNano(), elapsed.Microseconds())
+			l.role, id, stage, start.UnixNano(), elapsed.Microseconds())
 	}
 }
 
@@ -81,10 +81,13 @@ type input struct {
 	Mode string
 }
 
-func peer(mux *http.ServeMux) {
+func peer(mux *http.ServeMux, log traceLog) {
 	s, err := rpc.NewServer(time.Second, recorder)
 	must(err)
 	must(s.Handle("/quote", func(ctx context.Context, b json.RawMessage) (any, error) {
+		p := ctx.Value(peerKey{}).(*peerTrace)
+		p.enter = micros(p.start)
+		defer func() { p.leave = micros(p.start) }()
 		var in input
 		if err := json.Unmarshal(b, &in); err != nil || in.ID != telemetry.Current(ctx).RequestID {
 			return nil, errors.New("id mismatch")
@@ -106,9 +109,11 @@ func peer(mux *http.ServeMux) {
 		}
 	})
 	mux.HandleFunc("POST /rpc", func(w http.ResponseWriter, r *http.Request) {
+		p := newPeerTrace()
 		received.Add(1)
 		id := r.Header.Get("X-Soak-Id")
-		defer observeSlow("peer", id, time.Now())
+		defer p.report(log, id, spanID(r))
+
 		fmt.Println(id)
 		switch r.Header.Get("X-Soak-Mode") {
 		case "fail":
@@ -120,24 +125,14 @@ func peer(mux *http.ServeMux) {
 				w.WriteHeader(504)
 			}
 		default:
-			s.ServeHTTP(w, r)
+			s.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), peerKey{}, p)))
 		}
 	})
 }
 
-type transport struct{ inner http.RoundTripper }
 type requestKey struct{}
 
-func (t transport) RoundTrip(r *http.Request) (*http.Response, error) {
-	in := r.Context().Value(requestKey{}).(input)
-	defer observeSlow("transport", in.ID, time.Now())
-	r = r.Clone(r.Context())
-	r.Header.Set("X-Soak-Id", in.ID)
-	r.Header.Set("X-Soak-Mode", in.Mode)
-	return t.inner.RoundTrip(r)
-}
-
-func gateway(mux *http.ServeMux, addr string) {
+func gateway(mux *http.ServeMux, addr string, log traceLog) {
 	pool := discovery.New()
 	must(pool.Replace([]discovery.Node{{URL: "http://" + addr + "/rpc"}}))
 	breaker, err := governance.NewBreaker(1, 250*time.Millisecond)
@@ -159,8 +154,10 @@ func gateway(mux *http.ServeMux, addr string) {
 		if in.Mode == "empty" {
 			nodes = discovery.New()
 		}
-		ctx := telemetry.With(context.WithValue(r.Context(), requestKey{}, in), telemetry.Meta{RequestID: in.ID})
-		defer observeSlow("gateway", in.ID, time.Now())
+		call := &requestTrace{input: in, log: log}
+		ctx := telemetry.With(context.WithValue(r.Context(), requestKey{}, call), telemetry.Meta{RequestID: in.ID})
+		defer call.report()
+		defer log.observeSlow("gateway", in.ID, time.Now())
 		reply, err := c.CallWithPool(ctx, rpc.Call{Method: "/quote", Params: in, Idempotent: true}, nodes, nil)
 		switch {
 		case errors.Is(err, governance.ErrOpen):
@@ -200,10 +197,11 @@ func main() {
 	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /metrics", report)
+	trace := traceLog{role, os.Stderr}
 	if p := ports[role+"-peer"]; p != "" {
-		gateway(mux, "127.0.0.1:"+p)
+		gateway(mux, "127.0.0.1:"+p, trace)
 	} else {
-		peer(mux)
+		peer(mux, trace)
 	}
 	srv := http.Server{Addr: "127.0.0.1:" + ports[role], Handler: mux, ReadTimeout: 2 * time.Second, WriteTimeout: 2 * time.Second, IdleTimeout: 5 * time.Second}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)

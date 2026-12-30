@@ -35,7 +35,7 @@ def inject(second, mode, rotate, cancelled):
             require(not cancelled.is_set(), "stop probe")
             index += 1
             key = base+index
-            status, body = request("target", f"/q999/x?id={key}&mode={action}")
+            status, body = request("target", f"/q999/x?id={key}&mode={action}", stopped=cancelled)
             log(id=key, action=action, status=status, body=body, hits=hits)
             require((status, body) == (want, text or str(key)), (mode, action, status, body))
 
@@ -64,10 +64,11 @@ def inject(second, mode, rotate, cancelled):
                 admitted = pool.submit(send, "hold")
                 wait_until(lambda: metrics(peer)["active"] == 1, .1)
                 require(not cancelled.is_set(), "stop drain")
-                require(request(peer, "/drain", "POST")[0] == 202, "not in flight")
+                require(request(peer, "/drain", "POST", stopped=cancelled)[0] == 202, "not in flight")
                 send("", 503, "peer", 2)
                 admitted.result()
-            require(request(peer, "/drain", "POST")[0] == 200, "incomplete drain")
+            require(not cancelled.is_set(), "stop drain")
+            require(request(peer, "/drain", "POST", stopped=cancelled)[0] == 200, "incomplete drain")
             previous = metrics(peer)
             require(not cancelled.is_set(), "stop restart")
             rotate()

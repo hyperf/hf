@@ -14,8 +14,21 @@ CLOCK = os.sysconf("SC_CLK_TCK")
 CG = Path("/sys/fs/cgroup")
 
 
-def request(role, path="/metrics", method="GET", timeout=1):
-    conn = http.client.HTTPConnection("127.0.0.1", PORT[role], timeout=timeout)
+class ProbeConnection(http.client.HTTPConnection):
+    def __init__(self, role, timeout, stopped):
+        super().__init__("127.0.0.1", PORT[role], timeout=timeout)
+        self.stopped = stopped
+
+    def send(self, data):
+        if self.sock is None:
+            self.connect()
+        if self.stopped is not None and self.stopped.is_set():
+            raise RuntimeError("stop probe")
+        super().send(data)
+
+
+def request(role, path="/metrics", method="GET", timeout=1, stopped=None):
+    conn = ProbeConnection(role, timeout, stopped)
     try:
         conn.request(method, path)
         response = conn.getresponse()
@@ -60,6 +73,17 @@ def check(row):
             raise ValueError(f"pending limit {role}")
 
 
+def sample_metrics(role, stats):
+    # The timestamp at the beginning of a sample cannot date the final
+    # HTTP response in a serial scrape. Bracket every service individually.
+    stats["scrape_start_ns"] = time.monotonic_ns()
+    info = metrics(role)
+    stats["scrape_end_ns"] = time.monotonic_ns()
+    if info.get("pid", stats["pid"]) != stats["pid"]:
+        raise RuntimeError("listener identity mismatch")
+    stats.update(info)
+
+
 def sample():
     start, wall = time.monotonic(), time.time()
     seq, last = 0, start
@@ -82,10 +106,7 @@ def sample():
                     if stats["birth"] != owner["birth"]:
                         raise RuntimeError(f"pid reuse {role}")
                     if role in PORT:
-                        info = metrics(role)
-                        if info.get("pid", stats["pid"]) != stats["pid"]:
-                            raise RuntimeError("listener identity mismatch")
-                        stats.update(info)
+                        sample_metrics(role, stats)
                     row["processes"][role] = stats
                 except (OSError, http.client.HTTPException, RuntimeError):
                     # A rolling change must have been announced before the PID exits.
@@ -96,12 +117,13 @@ def sample():
                         stats = process(current["pid"])
                         if stats["birth"] != current["birth"]:
                             raise RuntimeError("new peer identity mismatch")
-                        stats.update(metrics(role))
+                        sample_metrics(role, stats)
                         row["processes"][role] = stats
                     elif Path("rolling").exists():
                         row["rolling"] = True
                     else:
                         raise
+            row["sample_end_ns"] = time.monotonic_ns()
             out.write(json.dumps(row, separators=(",", ":"))+"\n")
             check(row)
             if seq % 10 == 0:

@@ -1,4 +1,4 @@
-"""Read-only v2 observer on a separate, UTC-synchronized host.
+"""Read-only v2/v3 observer on a separate, UTC-synchronized host.
 
 Start as soon as heartbeat.json is visible. A successful exit signals closure
 only. Run verify.py independently on the finished evidence.
@@ -20,7 +20,7 @@ class Watch:
     def __init__(self, directory, run):
         self.root = directory
         self.cfg = self.read("config")
-        check(self.cfg["protocol"] == 2 and self.cfg["run"] == run, "unexpected protocol or run")
+        check(self.cfg["protocol"] in (2, 3) and self.cfg["run"] == run, "unexpected protocol or run")
         self.previous = None
         self.position = None
         self.latest = 0
@@ -62,9 +62,10 @@ class Watch:
             end = self.read("end")
             check(end["mono"] - start["mono"] >= seconds and self.latest >= seconds - 1, "early end")
             if (self.root / "drained.json").exists():
-                check(0 <= self.read("drained")["mono"] - end["mono"] <= 5, "drain budget")
+                drained = self.read("drained")["mono"]
+                check(end["mono"] <= drained <= start["mono"] + seconds + 5, "drain budget")
             else:
-                check(now - end["utc"] < 6, "drain stalled")
+                check(elapsed < seconds + 6, "drain stalled")
         else:
             check(elapsed - self.latest < 5, "dispatch stalled")
 
@@ -72,7 +73,7 @@ class Watch:
         def exists(name):
             return (self.root / name).exists()
 
-        check(not exists("STOP") and not exists("failure.txt"), "aborted")
+        check(not any(exists(f) for f in ("STOP", "failure.txt", "first-error.json")), "aborted")
         check(self.read("config") == self.cfg, "configuration changed")
         pulse = self.read("heartbeat")
         seq, mono, utc = (pulse[k] for k in ("seq", "mono", "utc"))

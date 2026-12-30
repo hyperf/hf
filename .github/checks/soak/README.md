@@ -19,7 +19,7 @@ export SOAK_DIR="$work/db"
 ./check-dependencies.sh "$work"
 ./dependencies.sh start "$SOAK_DIR"
 ./dependencies.sh restart "$SOAK_DIR"
-python3 -B -m unittest -v test_plan tasks.test_retention test_watch
+python3 -B -m unittest -v test_plan tasks.test_retention test_watch test_timing
 go test -race -count=1 ./order ./tasks ./rpc
 ~~~
 
@@ -66,6 +66,21 @@ done
 - 从计划起发到读完按最近秩计算 p95 和 p99，HTTP 为 100/250 毫秒，订单 150/300 毫秒，任务 200/500 毫秒。运行中核对每组 100 件批次、尾批及完整阶梯档位。离线再按小时、阶段和链路重算。恢复时间上限 2 秒，停止施压后 5 秒内排空。故障注入包含真实 HTTP 503、超时、空池、在途请求摘流及下游重启。错误告警只统计本夹具的 HF 终止事件。
 - 每秒采集进程、Go、数据库、任务及磁盘指标。样本最大间隔 1.75 秒。监控实施的阈值见 `monitor.py`，包括剩余空间 5 GiB、工作内存 12 GiB、单个应用 RSS 256 MiB、goroutine 256 和 FD 1024。稳定进程前后静置增量上限为 32 MiB、12 和 16。
 - 每 10 秒以独立连接核对已发订单，保留最近 5 件的异步处理余量。排空后核查全部订单、账本、通知、Outbox、处理尝试、票据、待确认集合及任务实际字段。任务端使用独占入口的空保留配置，成功和结果默认期限分别为 24 和 48 小时。测试不会提前清除结果。预演仅检查完整记录存续期。
+
+## 失败取证
+
+协议 3 在进入 HTTP 调用和连接后首次写入前均按单调时钟纳秒值检查 100 毫秒上限。请求表的迟到列使用写完时刻计算保守上界，无法代表内核实际发包时刻。写完时间越线时无法证明及时起发，按失败处理，保留已写入状态。排空的 5 秒从计划结束时刻算起，包含等待在途客户端和校验的时间。采样行的时间对应本轮采集开始，单个服务读数以该服务的 `scrape_start_ns` 和 `scrape_end_ns` 为界。
+
+负载失败先触发停止信号，再保存 `first-error.json`。线程退出后，`last-slots.json` 保留最近 96 个时隙及首错和未结算时隙的排队、各计时线程进入和唤醒、取得发送权、连接、写前检查、写完、收到头和读完时间。除 `utc_ns` 外均使用同机单调时钟。发送状态依次为 `unsent`、`unknown`、`written`、`reply`。写入结果不明时须用下游记录和独立对账判断实际效果。进程被强杀或写盘失败时可能缺失现场。
+
+按组别、合成 ID 和 16 位尝试跨度 ID 配对 `stderr.log` 中的 H、P 行。起点使用 Unix 纳秒，偏移量使用单调时钟微秒，缺失的偏移记为 -1。P 行的处理结束时刻在响应刷出前。H 行在 RPC 决策结束后打印，异步回调可能尚未发生。不能以日志行的先后推断跨进程因果。
+
+~~~text
+H role id span attempt start_ns remaining_us conn_us reused wrote_us write_failed first_byte_us headers_us HTTP_status terminal_us stage outcome context
+P role id span start_ns dispatch_us deadline_ms quote_in_us quote_out_us handler_end_us span_result ctx
+~~~
+
+H 记录取得连接、写请求、首字节、响应头和传输或读体终点。P 记录对端 HTTP 入口、服务端跨度起点、传播的 Unix 毫秒截止时间、业务入口和出口。若仅看到 504，先查对应尝试是否收齐响应头、下游是否进入业务，再对照调度和资源读数。存储预算须包含每次尝试的两端日志，按新主机预演时的实际增长率外推。
 
 ## 长时间观测
 

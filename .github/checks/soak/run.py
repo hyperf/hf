@@ -16,12 +16,11 @@ import threading
 from contextlib import ExitStack, contextmanager
 
 from faults import inject, require, wait_until
-from monitor import PORT, atomic, metrics, process, request
+from monitor import PORT, atomic, metrics, process
+from timing import StopSignal, timed_get
 from workload import MAX_LATE_MS, GROUPS, schedule, step, validate
 
 HERE = Path(__file__).resolve().parent
-DB = Path(os.environ["SOAK_DIR"])
-RUN = os.environ["SOAK_RUN"]
 PROCESSES = {}
 OWNERS = {}
 COMMAND = {"order": ["order", "server"], "task": ["tasks", "server"], "worker": ["order", "worker"]}
@@ -98,10 +97,12 @@ def guard():
 # Prepare the next quarter-second in advance. A sleeping worker never owns
 # a connection, and checks the shared stop event immediately before launch.
 @contextmanager
-def gate():
-    cancelled = threading.Event()
+def gate(cancelled):
     try:
-        yield cancelled
+        yield
+    except BaseException as exc:
+        cancelled.fail(exc)
+        raise
     finally:
         cancelled.set()
 
@@ -120,15 +121,13 @@ def probe_at(planned, cancelled, second, mode):
     inject(second, mode, rotate, cancelled)
 
 
-def send(planned, offset, phase, role, key):
+def send(slot, cancelled, offset, phase, role, key):
     business = role in ("control", "target") and key%100 == 0
     path = "/q999/x" if role in ("control", "target") else "/"+role
     path = f"{path}?id={key}"+("&mode=business" if business else "")
-    late = round((time.monotonic()-planned)*1000, 3)
-    if late > MAX_LATE_MS:
-        raise RuntimeError(f"launch delay {role} {key}: {late}")
-    status, body = request(role, path, timeout=4)
-    latency = round((time.monotonic()-planned)*1000, 3)
+    status, body = timed_get(slot, cancelled, path)
+    late = (slot["written_ns"]-slot["planned_ns"])/1e6
+    latency = (slot["read_ns"]-slot["planned_ns"])/1e6
     return phase, role, key, round(offset, 6), late, latency, status, body
 
 
@@ -139,49 +138,78 @@ def dispatch(timers, cancelled, start, row):
     result = futures.Future()
     claim = threading.Lock()
 
-    def wake():
+    slot = dict(role=row[2], key=row[3], planned_ns=round(planned*1e9),
+                queued_ns=time.monotonic_ns(), delivery="unsent", timers=[])
+    cancelled.recent.append(slot)
+    cancelled.outstanding[result] = slot
+
+    def wake(cpu):
+        attempt = dict(entered_ns=time.monotonic_ns(), cpu=cpu, tid=threading.get_native_id())
+        slot["timers"].append(attempt)
         try:
             wait_for_slot(planned, cancelled)
         except RuntimeError:
+            attempt["cancelled_ns"] = time.monotonic_ns()
             result.cancel()
             return
+        attempt["awake_ns"] = time.monotonic_ns()
         if not claim.acquire(blocking=False) or not result.set_running_or_notify_cancel():
             return
+        slot.update(claimed_ns=time.monotonic_ns(), winner=cpu, tid=attempt["tid"], utc_ns=time.time_ns())
         try:
-            require(not cancelled.is_set(), "pressure stopped")
-            sample = send(planned, *row)
+            sample = send(slot, cancelled, *row)
             expected = 422 if sample[1] in ("control", "target") and sample[2]%100 == 0 else 200
             if sample[-2:] != (expected, str(sample[2])):
-                cancelled.set()
+                cancelled.fail(ValueError(sample), slot)
             result.set_result(sample)
         except BaseException as exc:
-            cancelled.set()
+            slot["error"] = repr(exc)
+            cancelled.fail(exc, slot)
             result.set_exception(exc)
 
-    for timer in timers:
-        timer.submit(wake)
+    for cpu, timer in timers.items():
+        timer.submit(wake, cpu)
     return result
 
 
 def timer_pools(stack):
     cpus = sorted(os.sched_getaffinity(0))[:4]
-    return [stack.enter_context(futures.ThreadPoolExecutor(
-        12, initializer=os.sched_setaffinity, initargs=(0, {cpu}))) for cpu in cpus]
+    return {cpu: stack.enter_context(futures.ThreadPoolExecutor(
+        12, initializer=os.sched_setaffinity, initargs=(0, {cpu}))) for cpu in cpus}
 
 
 @contextmanager
-def save_inflight(queue):
+def save_inflight(queue, cancelled):
     # Thread pools join before this handler. Keep responses that completed
     # during cancellation separate from the last successfully settled batch.
     try:
         yield
-    except BaseException:
-        with open("inflight.csv", "x") as out:
-            writer = csv.writer(out)
-            for future in queue:
-                if future.done() and not future.cancelled() and future.exception() is None:
-                    writer.writerow(future.result())
+    except BaseException as exc:
+        cancelled.fail(exc)
+        try:
+            cancelled.dump()
+            with open("inflight.csv", "x") as out:
+                writer = csv.writer(out)
+                for future in queue:
+                    if future.done() and not future.cancelled() and future.exception() is None:
+                        writer.writerow(future.result())
+        except OSError as err:
+            exc.add_note(f"inflight evidence: {err}")
+        if cancelled.cause is not None and cancelled.cause is not exc:
+            raise cancelled.cause from exc
         raise
+
+
+def submit_admin(pool, stop, fn, *args, **kwargs):
+    def completed(job):
+        if job.cancelled():
+            stop.fail(futures.CancelledError())
+        elif job.exception() is not None:
+            stop.fail(job.exception())
+
+    job = pool.submit(fn, *args, **kwargs)
+    job.add_done_callback(completed)
+    return job
 
 
 def run_load(kind, seconds):
@@ -195,10 +223,12 @@ def run_load(kind, seconds):
             stages[phase] = {role: [15*rate, []] for role,rate in zip(GROUPS, rates)}
     order_from = 1
     checking = fault = None
+    cancelled = StopSignal()
     start_time = time.monotonic()+.5
+    drain_deadline = start_time + seconds + 5
     atomic("start.json", dict(mono=start_time, utc=time.time()+start_time-time.monotonic()))
     with open("requests.csv", "x", buffering=1) as out, open("online.log", "x") as online, \
-            save_inflight(queue), ExitStack() as stack, futures.ThreadPoolExecutor(2) as admin, gate() as cancelled:
+            save_inflight(queue, cancelled), ExitStack() as stack, futures.ThreadPoolExecutor(2) as admin, gate(cancelled):
         timers = timer_pools(stack)
         writer = csv.writer(out)
 
@@ -208,6 +238,7 @@ def run_load(kind, seconds):
                     queue.remove(future)
                     row = future.result()
                     writer.writerow(row)
+                    del cancelled.outstanding[future]
                     phase, role, key, _, _, latency, status, body = row
                     expected = 422 if role in ("control", "target") and key%100 == 0 else 200
                     require((status, body) == (expected, str(key)), row)
@@ -237,11 +268,16 @@ def run_load(kind, seconds):
             until(start_time+second-.25)
             if mode:
                 require(fault is None or fault.done(), "overlapping faults")
-                fault = admin.submit(probe_at, start_time+second, cancelled, second, mode)
+                if fault is not None:
+                    fault.result()
+                fault = submit_admin(admin, cancelled, probe_at, start_time+second, cancelled, second, mode)
             if second and second%10 == 0 and counts["order"] > 5:
                 require(checking is None or checking.done(), "order verification stalled")
                 end = counts["order"]-5
-                checking = admin.submit(subprocess.run, [BIN/"order", "check", str(order_from), str(end)],
+                if checking is not None:
+                    checking.result()
+                checking = submit_admin(admin, cancelled, subprocess.run,
+                                        [BIN/"order", "check", str(order_from), str(end)],
                                         stdout=online, stderr=online, timeout=5, check=True)
                 order_from = end+1
             for row in launch:
@@ -254,18 +290,18 @@ def run_load(kind, seconds):
                 os.fsync(out.fileno())
         until(start_time+seconds)
         if queue:
-            futures.wait(queue, timeout=5)
+            futures.wait(queue, timeout=max(0, drain_deadline-time.monotonic()))
         settle()
         require(not queue, "undrained clients")
         for job in (checking, fault):
             if job:
-                job.result(timeout=5)
+                job.result(timeout=max(0, drain_deadline-time.monotonic()))
         for role, bucket in buckets.items():
             if bucket:
                 validate(role, bucket)
         os.fsync(out.fileno())
     atomic("end.json", dict(mono=time.monotonic(), utc=time.time(), counts=counts))
-    return counts
+    return counts, drain_deadline
 
 
 def run(kind, seconds):
@@ -293,7 +329,7 @@ def run(kind, seconds):
         TTL_START = time.monotonic()
         with open("ttl.jsonl","xb") as out, open("stderr.log","ab") as log:
             PROCESSES["ttl"] = subprocess.Popen([BIN/"tasks", ttl_command], stdout=out, stderr=log)
-    counts = run_load(kind, seconds)
+    counts, drain_deadline = run_load(kind, seconds)
     # End to end drain is bounded separately from the cost of reading raw evidence.
     def drained():
         for role in ("task", "worker"):
@@ -301,8 +337,10 @@ def run(kind, seconds):
             if data["pending"] or data["lag"] or data.get("due", 0):
                 return False
         return metrics("worker")["xlen"] == counts["order"] and metrics("task")["audited"] == counts["task"]
-    wait_until(drained, 5)
-    atomic("drained.json", dict(mono=time.monotonic(), utc=time.time()))
+    wait_until(drained, max(0, drain_deadline-time.monotonic()))
+    finished = time.monotonic()
+    atomic("drained.json", dict(mono=finished, utc=time.time()))
+    require(finished <= drain_deadline, "drain budget")
     if kind in ("pilot", "long"):
         # Only this observation may continue past the load window.
         while PROCESSES["ttl"].poll() is None:
@@ -351,6 +389,8 @@ def abort(*_):
 
 
 if __name__ == "__main__":
+    DB = Path(os.environ["SOAK_DIR"])
+    RUN = os.environ["SOAK_RUN"]
     parser = argparse.ArgumentParser()
     parser.add_argument("kind", choices=("smoke", "steps", "pilot", "long"))
     parser.add_argument("bin", type=Path)
@@ -384,7 +424,7 @@ if __name__ == "__main__":
     require(len(framework) == 40 and framework in (BIN/"build.txt").read_text().splitlines(), "build SHA")
     require([f"{v}  {n}" for n,v in hashes.items()] == (BIN/"SHA256SUMS").read_text().splitlines(),
             "build artifact hashes")
-    atomic("config.json", dict(protocol=2, run=RUN, kind=args.kind, exclusive=exclusive, seconds=length, binaries=hashes, source=source,
+    atomic("config.json", dict(protocol=3, run=RUN, kind=args.kind, exclusive=exclusive, seconds=length, binaries=hashes, source=source,
                                gomaxprocs=procs, rpc_cpus=RPC_CPUS, cpus=sorted(os.sched_getaffinity(0)), framework=framework))
     signal.signal(signal.SIGTERM, abort)
     try:

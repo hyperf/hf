@@ -20,7 +20,7 @@ def records(name):
         yield from map(json.loads, source)
 
 
-def continuity(start, end, rows):
+def continuity(start, end, rows, timed=False):
     maximum = 0
     rotations = []
     first = last = None
@@ -29,6 +29,8 @@ def continuity(start, end, rows):
         require(row["seq"] == seq, "missing sample")
         check(row)
         if last:
+            if timed:
+                require(last["sample_end_ns"] <= round(row["mono"]*1e9), "overlapping samples")
             gap = row["mono"]-last["mono"]
             maximum = max(maximum, gap)
             require(0 < gap <= 1.75 and last["boot"] == row["boot"], "sample gap")
@@ -39,7 +41,12 @@ def continuity(start, end, rows):
         if row.get("rolling"):
             required.remove("target-peer")
         require(set(row["processes"]) == required, "missing process sample")
+        if timed:
+            require(row["sample_end_ns"] >= round(row["mono"]*1e9), "invalid sample interval")
         for role, info in row["processes"].items():
+            if timed and role in PORT:
+                require(round(row["mono"]*1e9) <= info["scrape_start_ns"] <= info["scrape_end_ns"]
+                        <= row["sample_end_ns"], "invalid service interval")
             identity = info["pid"], info["birth"]
             if role == "target-peer":
                 if not rotations or rotations[-1]["identity"] != identity:
@@ -48,7 +55,7 @@ def continuity(start, end, rows):
                 require(owners.setdefault(role, identity) == identity, f"restart {role}")
             peaks[role] = {key: max(peaks.get(role, {}).get(key, 0), value) for key, value in info.items()
                            if key in ("rss", "heap", "goroutines", "fd", "db_open", "pending", "lag", "overdue_ms")}
-        if row["mono"] <= start:
+        if row["mono"] <= start and (not timed or row["sample_end_ns"] <= round(start*1e9)):
             before = row["processes"]
         after = row["processes"]
         last = row
@@ -174,15 +181,19 @@ def analyze():
     kind, seconds = cfg["kind"], cfg["seconds"]
     require(not Path("failure.txt").exists() and not Path("STOP").exists(), "aborted")
     require(set(get("exit")) == set(PORT)|{"monitor"}|({"ttl"} if kind in ("pilot","long") else set()) and all(v==0 for v in get("exit").values()), "exit")
-    if cfg.get("protocol") == 2:
+    require(not Path("first-error.json").exists(), "recorded load failure")
+    require(cfg.get("protocol") in (None, 2, 3), "unexpected protocol")
+    if cfg.get("protocol") in (2, 3):
         complete = get("complete")
         require(complete["binaries"] == cfg["binaries"] and complete["source"] == cfg["source"],
                 "fingerprint changed")
     duration = end["mono"]-start["mono"]
     require(duration >= seconds and abs(duration-(end["utc"]-start["utc"])) <= .5, "duration")
-    drainage = get("drained")["mono"]-end["mono"]
-    require(0 <= drainage <= 5, "drain budget")
-    report = continuity(start["mono"], end["mono"], records("samples"))
+    drained = get("drained")["mono"]
+    # Count pending clients and final validation against the same deadline.
+    drainage = drained - (start["mono"] + seconds)
+    require(end["mono"] <= drained and 0 <= drainage <= 5, "drain budget")
+    report = continuity(start["mono"], end["mono"], records("samples"), cfg.get("protocol") == 3)
     if kind in ("pilot","long"):
         from retention import check_ttl
         require(cfg["exclusive"] and seconds >= (1800 if kind == "pilot" else 96*3600), "not a complete observation")
