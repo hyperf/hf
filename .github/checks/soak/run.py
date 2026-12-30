@@ -219,7 +219,10 @@ def submit_admin(pool, stop, fn, *args, **kwargs):
 
 
 def run_load(kind, seconds):
-    queue = set()
+    # Keep submission order within a poll. A set can move two ready
+    # replies across a 100-sample boundary based on their object hashes.
+    # Never wait for an earlier request that is still in flight.
+    queue = []
     counts = dict.fromkeys(GROUPS, 0)
     buckets = {role: [] for role in GROUPS}
     stages = {}
@@ -291,7 +294,7 @@ def run_load(kind, seconds):
                 until(start_time+row[0]-.25)
                 require(len(queue) < 32, "in-flight limit")
                 counts[row[2]] += 1
-                queue.add(dispatch(timers, cancelled, start_time, row))
+                queue.append(dispatch(timers, cancelled, start_time, row))
             if second%60 == 0:
                 print(time.time(), second, counts, flush=True)
                 os.fsync(out.fileno())

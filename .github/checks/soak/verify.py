@@ -176,6 +176,23 @@ def check_peers(role, n, arrivals, statuses):
         require(not any(probes.values()) and sum(seen) == n-(n//100 if peer else 0), "missing receipt")
 
 
+def checked_requests(rows):
+    """Replay the driver's per-role batches in recorded settlement order."""
+    pending = {role: [] for role in GROUPS}
+    for row in rows:
+        # Let the caller validate the row before adding it to a batch.
+        yield row
+        role = row[1]
+        batch = pending[role]
+        batch.append(float(row[5]))
+        if len(batch) == 100:
+            validate(role, batch)
+            batch.clear()
+    for role, batch in pending.items():
+        if batch:
+            validate(role, batch)
+
+
 def analyze():
     cfg, start, end = get("config"), get("start"), get("end")
     kind, seconds = cfg["kind"], cfg["seconds"]
@@ -215,7 +232,7 @@ def analyze():
     previous = Counter()
     second = -1
     with open("requests.csv") as source:
-        for phase, role, ident, offset, late, latency, status, body in csv.reader(source):
+        for phase, role, ident, offset, late, latency, status, body in checked_requests(csv.reader(source)):
             key, offset, late, latency = int(ident), float(offset), float(late), float(latency)
             require(all(map(math.isfinite, (offset,late,latency))), "nonfinite time")
             # Completion order can differ from launch order.

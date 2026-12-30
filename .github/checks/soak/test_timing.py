@@ -1,6 +1,7 @@
 """Isolated timer and transport controls. No database, service or external endpoint."""
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import chdir
+import csv
 from http.server import BaseHTTPRequestHandler, HTTPServer
 import ctypes
 import json
@@ -37,6 +38,70 @@ def example():
 
 
 class TimingTests(unittest.TestCase):
+    def test_ready_pair_crossing_batch_boundary(self):
+        # Complete 100 and 101 together. With a set, putting 101 in the
+        # earlier hash bucket can hide the second slow reply in batch one.
+        class Reply(Future):
+            def __hash__(self):
+                return self.rank
+
+        for first in (100, 101):
+            pending = []
+
+            def dispatch(timers, stop, start, row):
+                _, phase, role, key = row
+                job = Reply()
+                job.rank = 0 if key == first else 1
+                stop.outstanding[job] = dict(planned_ns=key)
+                delay = 260 if key in (10, 100) else 2
+                status = 422 if key == 100 else 200
+                data = (phase, role, key, 0, 1, delay, status, str(key))
+                if key in (1, 100):
+                    pending.append((job, data))
+                else:
+                    job.set_result(data)
+                # ID 2 must settle before the still-pending ID 1.
+                if key in (3, 101):
+                    for future, data in pending:
+                        future.set_result(data)
+                    pending.clear()
+                return job
+
+            plan = [(0, None, [(0, "steady", "control", k) for k in range(1, 102)])]
+            with self.subTest(first=first), tempfile.TemporaryDirectory() as directory, chdir(directory), \
+                    patch.object(run, "schedule", return_value=plan), patch.object(run, "guard"), \
+                    patch.object(run, "dispatch", dispatch), patch.object(run, "time") as clock:
+                clock.monotonic.side_effect = range(1000)
+                clock.time.return_value = 0
+                with self.assertRaisesRegex(ValueError, "latency budget control"):
+                    run.run_load("smoke", 1)
+                with open("requests.csv") as source:
+                    rows = list(csv.reader(source))
+                self.assertEqual([int(r[2]) for r in rows], [2, 1, *range(3, 101)])
+                self.assertIn("control,101,", Path("inflight.csv").read_text())
+                self.assertFalse(Path("end.json").exists())
+
+    def test_replay_settled_batches_and_remainder(self):
+        def replies(slow):
+            for key in range(1, 211):
+                for role in ("control", "target"):
+                    latency = "250.000001" if (role, key) in slow else "2"
+                    yield ["steady", role, str(key), "0", "1", latency,
+                           "422" if key%100 == 0 else "200", str(key)]
+
+        separate = {("control", 100), ("control", 101), ("target", 7)}
+        self.assertEqual(len(list(verify.checked_requests(replies(separate)))), 420)
+        for extra in (("control", 10), ("target", 210)):
+            with self.subTest(extra=extra), self.assertRaisesRegex(ValueError, "latency budget "+extra[0]):
+                list(verify.checked_requests(replies(separate | {extra})))
+        rows = list(replies({("control", 10), ("control", 100)}))
+        with self.assertRaisesRegex(ValueError, "latency budget control"):
+            list(verify.checked_requests(rows))
+        # Simulate ID 101 settling before ID 100. Sorting by ID would
+        # incorrectly put both slow responses back in the first batch.
+        rows[198], rows[200] = rows[200], rows[198]
+        self.assertEqual(list(verify.checked_requests(rows)), rows)
+
     def test_stop_before_wake(self):
         for via_file in (True, False):
             with tempfile.TemporaryDirectory() as directory, chdir(directory), socket.socket() as listener:
