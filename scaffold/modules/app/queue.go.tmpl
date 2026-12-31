@@ -14,8 +14,12 @@ import (
 
 	"github.com/hyperf/hf/config"
 	"github.com/hyperf/hf/queue"
+[[if .Version]]
+	redisjob "github.com/hyperf/hf/queue/reliable"
+[[else]]
+	"github.com/hyperf/hf/queue/redisjob"
+[[end]]
 	"github.com/hyperf/hf/queue/redisstream"
-	"github.com/hyperf/hf/queue/reliable"
 [[if .ORM]]
 	"github.com/hyperf/hf/starter/catalog"
 [[end]]
@@ -167,7 +171,7 @@ func WorkJobs(ctx context.Context, args []string, registry *queue.Registry, driv
 // The reliable queue, not the per-delivery worker, owns the retry budget.
 //
 //hyperf:provide
-func DurableJobs(client *redis.Client, cfg *config.Repository, registry *queue.Registry) (*reliable.Queue, func() error, error) {
+func DurableJobs(client *redis.Client, cfg *config.Repository, registry *queue.Registry) (*redisjob.Queue, func() error, error) {
 	prefix, _ := cfg.Get("redis.prefix", nil).(string)
 	if prefix == "" {
 		return nil, nil, errors.New("missing durable queue prefix")
@@ -183,7 +187,7 @@ func DurableJobs(client *redis.Client, cfg *config.Repository, registry *queue.R
 	if err != nil {
 		return nil, nil, err
 	}
-	q, err := reliable.New(reliable.Config{
+	q, err := redisjob.New(redisjob.Config{
 		Redis: client, Prefix: prefix, Driver: driver, Handler: handler.Handle,
 		Attempts: 3, RetryDelays: []time.Duration{time.Second, 2 * time.Second},
 		Timeout: 3 * time.Second, Lease: 5 * time.Second, Retention: 24 * time.Hour,
@@ -195,7 +199,7 @@ var durableID = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$`)
 
 func durableResult(value any, err error) (string, error) {
 	if err != nil {
-		for _, known := range []error{reliable.ErrConflict, reliable.ErrNotFound, queue.ErrInvalid} {
+		for _, known := range []error{redisjob.ErrConflict, redisjob.ErrNotFound, queue.ErrInvalid} {
 			if errors.Is(err, known) {
 				return "", known
 			}
@@ -209,7 +213,7 @@ func durableResult(value any, err error) (string, error) {
 //hyperf:command jobs dispatch
 //hf:summary Read one JSON message of up to 64 KiB from stdin into the durable queue.
 //hf:usage jobs dispatch < message.json
-func DispatchJob(ctx context.Context, args []string, q *reliable.Queue) (string, error) {
+func DispatchJob(ctx context.Context, args []string, q *redisjob.Queue) (string, error) {
 	if len(args) != 0 {
 		return "", errors.New("usage: jobs dispatch < message.json")
 	}
@@ -229,7 +233,7 @@ func DispatchJob(ctx context.Context, args []string, q *reliable.Queue) (string,
 //hyperf:command jobs run
 //hf:summary Process durable jobs and retry failed deliveries.
 //hf:usage jobs run
-func RunJobs(ctx context.Context, args []string, q *reliable.Queue) (string, error) {
+func RunJobs(ctx context.Context, args []string, q *redisjob.Queue) (string, error) {
 	if len(args) != 0 {
 		return "", errors.New("usage: jobs run")
 	}
@@ -240,7 +244,7 @@ func RunJobs(ctx context.Context, args []string, q *reliable.Queue) (string, err
 //hf:summary Show a durable job's state, generation, attempts and failure reason.
 //hf:usage jobs status ID
 //hf:example jobs status order-1
-func JobStatus(ctx context.Context, args []string, q *reliable.Queue) (string, error) {
+func JobStatus(ctx context.Context, args []string, q *redisjob.Queue) (string, error) {
 	if len(args) != 1 || !durableID.MatchString(args[0]) {
 		return "", errors.New("usage: jobs status ID")
 	}
@@ -254,7 +258,7 @@ func JobStatus(ctx context.Context, args []string, q *reliable.Queue) (string, e
 //hyperf:command jobs stats
 //hf:summary Show durable queue statistics.
 //hf:usage jobs stats
-func JobStats(ctx context.Context, args []string, q *reliable.Queue) (string, error) {
+func JobStats(ctx context.Context, args []string, q *redisjob.Queue) (string, error) {
 	if len(args) != 0 {
 		return "", errors.New("usage: jobs stats")
 	}
@@ -264,7 +268,7 @@ func JobStats(ctx context.Context, args []string, q *reliable.Queue) (string, er
 //hyperf:command jobs dead
 //hf:summary List up to 100 dead-lettered jobs from the durable queue.
 //hf:usage jobs dead
-func DeadJobs(ctx context.Context, args []string, q *reliable.Queue) (string, error) {
+func DeadJobs(ctx context.Context, args []string, q *redisjob.Queue) (string, error) {
 	if len(args) != 0 {
 		return "", errors.New("usage: jobs dead")
 	}
@@ -275,7 +279,7 @@ func DeadJobs(ctx context.Context, args []string, q *reliable.Queue) (string, er
 //hf:summary Reschedule a dead-lettered job if its generation matches.
 //hf:usage jobs replay ID GENERATION
 //hf:example jobs replay order-1 0
-func ReplayJob(ctx context.Context, args []string, q *reliable.Queue) (string, error) {
+func ReplayJob(ctx context.Context, args []string, q *redisjob.Queue) (string, error) {
 	const usage = "usage: jobs replay ID GENERATION"
 	if len(args) != 2 || !durableID.MatchString(args[0]) {
 		return "", errors.New(usage)

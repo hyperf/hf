@@ -59,6 +59,29 @@ func TestRuntimePackageLayout(t *testing.T) {
 	}
 }
 
+// A pinned runtime can predate queue/redisjob. Only the bundled runtime
+// guarantees the new import, while both expose the same Queue type.
+func TestStarterJobImports(t *testing.T) {
+	for _, tc := range []struct{ version, want, absent string }{
+		{"", "redisjob", "reliable"},
+		{"v0.1.0", "reliable", "redisjob"},
+	} {
+		root := filepath.Join(t.TempDir(), "demo")
+		opts := ProjectOptions{Preset: "minimal", With: []string{"queue"}, Version: tc.version}
+		if err := CreateProject(root, "example.org/demo", opts); err != nil {
+			t.Fatal(err)
+		}
+		source, err := os.ReadFile(filepath.Join(root, "modules", "app", "queue.go"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		prefix := Framework + "/queue/"
+		if !strings.Contains(string(source), prefix+tc.want) || strings.Contains(string(source), prefix+tc.absent) {
+			t.Errorf("version %q: expected import %s", tc.version, prefix+tc.want)
+		}
+	}
+}
+
 func TestOutboxBundle(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -147,7 +170,9 @@ func TestM16StarterSelection(t *testing.T) {
 		for path, want := range map[string]bool{
 			"framework/starter/catalog": st.ORM, "framework/queue/reliable/transition.lua": st.Queue,
 			"framework/queue/rabbit": st.Rabbit, "modules/app/rabbit.go": st.Rabbit,
-			"framework/codec/json": true, "framework/serializer": true,
+			"framework/macro": true, "framework/macroable": true,
+			"framework/queue/redisjob": st.Queue,
+			"framework/codec/json":     true, "framework/serializer": true,
 			"framework/view/blade": true, "framework/viewengine": true,
 			"framework/rpc/wire": true, "framework/protocol": true,
 			"framework/openapi": true, "framework/httpserver": true,

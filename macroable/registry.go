@@ -1,4 +1,5 @@
 // Package macroable binds typed extension functions within one application.
+// New callers can import [github.com/hyperf/hf/macro] for the same registry.
 package macroable
 
 import (

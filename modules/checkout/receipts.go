@@ -13,8 +13,8 @@ import (
 	"github.com/hyperf/hf/queue"
 	"github.com/hyperf/hf/queue/kafka"
 	"github.com/hyperf/hf/queue/rabbit"
+	"github.com/hyperf/hf/queue/redisjob"
 	"github.com/hyperf/hf/queue/redisstream"
-	"github.com/hyperf/hf/queue/reliable"
 	"github.com/hyperf/hf/schedule"
 	"github.com/redis/go-redis/v9"
 )
@@ -94,7 +94,7 @@ func Receipts(ctx context.Context, args []string, j *Jobs, cfg *config.Repositor
 		return "", errors.New("jobs: select redis, rabbit or kafka")
 	}
 	prefix := "hf:receipts:" + kind
-	options := reliable.Config{Redis: j.redis, Prefix: prefix, Attempts: 3, RetryDelays: []time.Duration{200 * time.Millisecond, 500 * time.Millisecond}, Timeout: 3 * time.Second, Lease: 5 * time.Second, Retention: 48 * time.Hour}
+	options := redisjob.Config{Redis: j.redis, Prefix: prefix, Attempts: 3, RetryDelays: []time.Duration{200 * time.Millisecond, 500 * time.Millisecond}, Timeout: 3 * time.Second, Lease: 5 * time.Second, Retention: 48 * time.Hour}
 	if args[0] == "work" && len(args) == 1 {
 		worker, err := j.receiptWorker(prefix)
 		if err != nil {
@@ -107,7 +107,7 @@ func Receipts(ctx context.Context, args []string, j *Jobs, cfg *config.Repositor
 		defer func() { resultErr = errors.Join(resultErr, d.Close()) }()
 		options.Driver, options.Handler = d, worker.Handle
 	}
-	q, err := reliable.New(options)
+	q, err := redisjob.New(options)
 	if err != nil {
 		return "", err
 	}
@@ -140,7 +140,7 @@ func Receipts(ctx context.Context, args []string, j *Jobs, cfg *config.Repositor
 			return "", e
 		}
 		return encoded(struct {
-			reliable.Record
+			redisjob.Record
 			Result json.RawMessage `json:"result,omitempty"`
 		}{record, raw})
 	case args[0] == "dead" && len(args) == 1:

@@ -785,6 +785,8 @@ logger	func (*Factory).Get(name string, channel string) (*log/slog.Logger, error
 logger	func New(channels map[string]Channel) (*Factory, error)
 logger	type Channel struct
 logger	type Factory struct
+macro	type Registry[T, A, R any] = macroable.Registry[T, A, R]
+macro	var ErrMissing error
 macroable	func (*Registry[T, A, R]).Call(name string, receiver T, arg A) (R, error)
 macroable	func (*Registry[T, A, R]).Has(name string) bool
 macroable	func (*Registry[T, A, R]).Register(name string, fn func(T, A) (R, error)) error
@@ -1058,6 +1060,15 @@ queue/rabbit	type Publisher struct
 queue/rabbit	type PublisherConfig struct
 queue/rabbit	type PublisherOptions struct
 queue/rabbit	var ErrUnroutable error
+queue/redisjob	func New(cfg Config) (*Queue, error)
+queue/redisjob	func RetryAfter(err error, delay time.Duration) error
+queue/redisjob	type Config = queue/reliable.Config
+queue/redisjob	type Queue = queue/reliable.Queue
+queue/redisjob	type Record = queue/reliable.Record
+queue/redisjob	type Stats = queue/reliable.Stats
+queue/redisjob	var ErrConflict error
+queue/redisjob	var ErrLeaseLost error
+queue/redisjob	var ErrNotFound error
 queue/redisstream	field Config.Client github.com/redis/go-redis/v9.UniversalClient
 queue/redisstream	field Config.Group string
 queue/redisstream	field Config.Idle time.Duration

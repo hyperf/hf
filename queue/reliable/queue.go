@@ -1,6 +1,7 @@
 // Package reliable stores delayed jobs and their execution state in Redis.
 // It sends only opaque delivery tickets via a queue.Driver. Reserve a separate
 // prefix and broker destination for each logical subscriber.
+// New callers can use [github.com/hyperf/hf/queue/redisjob] directly.
 package reliable
 
 import (

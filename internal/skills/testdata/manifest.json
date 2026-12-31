@@ -1,5 +1,5 @@
 {
-  "digest": "16373e6002de75f2232bdc4974471b1bf1135c49c6eb80d5a9938b8ed8fa3a90",
+  "digest": "a51d94310ff3214e5c49a150ff225a66a5fadb0154ea4e7021394a48cfc245d1",
   "files": {
     "hf-assistant/SKILL.md": "126e0494a921b4e5a76ebb960565644221c46971fc4390343946f31aa774f9a7",
     "hf-assistant/references/example-database.md": "8dc77b1a8e17bb55ea96934d5e65d9a2a8c7806e11928bd35cced6bb9e2cba62",
@@ -42,7 +42,7 @@
     "hf-assistant/references/hf-php-migration.md": "ce2d7d882d34af1157d07e8771942706013491edefd6085b9ee02b28405e403e",
     "hf-assistant/references/hf-project.md": "2484477b306d34ee44f5ff5827586c01d7ddf1112f8378cdc227ba06ebb58241",
     "hf-assistant/references/hf-queue-recovery.md": "c9eadd10d80097c671c5323dd7c5fc47f40f2d907c3bdff6e6197d3d24d09b89",
-    "hf-assistant/references/hf-queue.md": "306f1cdccea72db7b21dd847e24bb9ab918cdc499019c29de884719de9900792",
+    "hf-assistant/references/hf-queue.md": "e9030c028da784d39a3fceffc23031a1b300db935ee443c8b83993ccad4f3a88",
     "hf-assistant/references/hf-realtime.md": "ec4bf129e369743baf0699543be8c4fb6fe08e16fc20b67b4881d5e0cedbc3a0",
     "hf-assistant/references/hf-redis.md": "236ef9266fa9120590d26e03de2f56a0f538f9cf5949b687002fdb965769b9b5",
     "hf-assistant/references/hf-response.md": "1288b05dcce8823d21b469185b1bf5472561836ae160a207bae74adf5204cd3a",
@@ -51,10 +51,10 @@
     "hf-assistant/references/hf-search.md": "024465625649b097c888502d208afe8d893194717d4d2c8123566d71a78099ce",
     "hf-assistant/references/hf-sentry.md": "8cc7dbc95b341fed64834c79c6411faf60b77a0fa6a07d10acc1f916519022f2",
     "hf-assistant/references/hf-testing.md": "00d987f8f3327e7cbdda6eca4d4ef2b9907d6ac42a7965ee3b10194440ddfd61",
-    "hf-assistant/references/hf-toolkit.md": "c64ab4e901598e40edc5bdecbac6be01ed97db366ebfe91b64109d42df43df5a",
+    "hf-assistant/references/hf-toolkit.md": "5f9aef828aa72663cc522b8fc13891a886cc70671d7207f9a2b55bc0a7d10a63",
     "hf-assistant/references/hf-validation.md": "e2984b8755953d7f11ee75b2179bbe4b13f37c10b0b460927632e33de4363510",
     "hf-assistant/references/hf-view.md": "31a04008cc26f68cac5d2c7659fbe1f263ede4767270279f2ae50e034f56d15e",
     "hf-assistant/references/hf-weaving.md": "7fe92154b23d3acd48708f21525a2176e3da7ae79ed92e15897e0827a3e77b8a"
   },
-  "version": "1.2.44"
+  "version": "1.2.45"
 }

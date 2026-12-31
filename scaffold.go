@@ -138,7 +138,7 @@ func (s starter) includes(path string) bool {
 		return s.Rabbit
 	case strings.HasPrefix(path, "schedule/"), path == "starter/tasks/schedule.go":
 		return s.Schedule
-	case strings.HasPrefix(path, "starter/tasks/"), strings.HasPrefix(path, "queue/redisstream/"), strings.HasPrefix(path, "queue/reliable/"):
+	case strings.HasPrefix(path, "starter/tasks/"), strings.HasPrefix(path, "queue/redisstream/"), strings.HasPrefix(path, "queue/reliable/"), strings.HasPrefix(path, "queue/redisjob/"):
 		return s.Queue
 	}
 	return true

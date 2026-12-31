@@ -11,8 +11,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/hyperf/hf/queue"
+	"github.com/hyperf/hf/queue/redisjob"
 	"github.com/hyperf/hf/queue/redisstream"
-	"github.com/hyperf/hf/queue/reliable"
 	"github.com/hyperf/hf/telemetry"
 	"github.com/redis/go-redis/v9"
 )
@@ -41,8 +41,8 @@ type Retention struct {
 
 // Tasks is safe to share. Redis and the optional recorder belong to the caller.
 type Tasks struct {
-	cfg       reliable.Config
-	producer  *reliable.Queue
+	cfg       redisjob.Config
+	producer  *redisjob.Queue
 	rec       *telemetry.Recorder
 	resultTTL time.Duration // Positive only for the explicitly exclusive mode.
 }
@@ -76,11 +76,11 @@ func newTasks(client *redis.Client, prefix string, rec *telemetry.Recorder, rete
 	if prefix == "" {
 		return nil, ErrInvalid
 	}
-	cfg := reliable.Config{
+	cfg := redisjob.Config{
 		Redis: client, Prefix: prefix + ":tasks", Attempts: 3, Backoff: time.Second,
 		Timeout: 2 * time.Second, Lease: 5 * time.Second, Retention: retention.Success,
 	}
-	q, err := reliable.New(cfg)
+	q, err := redisjob.New(cfg)
 	if err != nil {
 		return nil, errors.Join(ErrInvalid, err)
 	}
@@ -150,7 +150,7 @@ func (t *Tasks) enqueue(ctx context.Context, id, value string) error {
 	} else {
 		err = t.producer.Publish(ctx, msg)
 	}
-	if !errors.Is(err, reliable.ErrConflict) {
+	if !errors.Is(err, redisjob.ErrConflict) {
 		return err
 	}
 	// A retry may have new trace metadata. Compare only the business value
@@ -223,7 +223,7 @@ func (t *Tasks) Work(ctx context.Context) error {
 	}
 	defer driver.Close()
 	cfg.Driver, cfg.Handler = driver, t.rec.JobHandler(t.handle)
-	q, err := reliable.New(cfg)
+	q, err := redisjob.New(cfg)
 	if err != nil {
 		return err
 	}

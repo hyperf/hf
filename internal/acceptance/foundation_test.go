@@ -8,7 +8,7 @@ import (
 
 	"github.com/hyperf/hf/codec/json"
 	"github.com/hyperf/hf/logger"
-	"github.com/hyperf/hf/macroable"
+	"github.com/hyperf/hf/macro"
 	"github.com/hyperf/hf/stringable"
 )
 
@@ -44,7 +44,7 @@ func TestFoundationReference(t *testing.T) {
 		t.Fatal("channel identity")
 	}
 	s := stringable.Value(" 订单-A42 ")
-	var r macroable.Registry[stringable.Value, string, string]
+	var r macro.Registry[stringable.Value, string, string]
 	if err = r.Register("tagged", func(v stringable.Value, prefix string) (string, error) {
 		return prefix + ":" + v.Trim().After("-").String(), nil
 	}); err != nil {

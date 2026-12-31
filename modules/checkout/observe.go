@@ -16,8 +16,8 @@ import (
 	"github.com/hyperf/hf/httpserver"
 	"github.com/hyperf/hf/logger"
 	"github.com/hyperf/hf/queue"
+	"github.com/hyperf/hf/queue/redisjob"
 	"github.com/hyperf/hf/queue/redisstream"
-	"github.com/hyperf/hf/queue/reliable"
 	"github.com/hyperf/hf/rpc"
 	"github.com/hyperf/hf/telemetry"
 	"github.com/hyperf/hf/telemetry/otel"
@@ -58,8 +58,8 @@ func observeRuntime(role string) (*telemetry.Recorder, http.Handler, func() erro
 	return otel.NewRecorder(provider, signals.Observe), signals.Prometheus(), closeProvider, nil
 }
 
-func receiptOptions(rc *redis.Client) reliable.Config {
-	return reliable.Config{Redis: rc, Prefix: observedQueue, Attempts: 3, Backoff: time.Second, Timeout: 2 * time.Second, Lease: 5 * time.Second, Retention: 24 * time.Hour}
+func receiptOptions(rc *redis.Client) redisjob.Config {
+	return redisjob.Config{Redis: rc, Prefix: observedQueue, Attempts: 3, Backoff: time.Second, Timeout: 2 * time.Second, Lease: 5 * time.Second, Retention: 24 * time.Hour}
 }
 
 func consumeReceipt(ctx context.Context, rc *redis.Client, rec *telemetry.Recorder) error {
@@ -80,14 +80,14 @@ func consumeReceipt(ctx context.Context, rc *redis.Client, rec *telemetry.Record
 		})
 		return err
 	})
-	q, err := reliable.New(opts)
+	q, err := redisjob.New(opts)
 	if err != nil {
 		return err
 	}
 	return q.Run(ctx, 50*time.Millisecond, 32)
 }
 
-func receiptRequest(p *policies, c *rpc.Client, q *reliable.Queue, rec *telemetry.Recorder) http.HandlerFunc {
+func receiptRequest(p *policies, c *rpc.Client, q *redisjob.Queue, rec *telemetry.Recorder) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		ctx, err := telemetry.RequestContext(r)
 		if err != nil {
@@ -182,7 +182,7 @@ func Observe(ctx context.Context, args []string, g *OrderRPC, db *sql.DB, rc *re
 		if e != nil {
 			return "", e
 		}
-		q, e := reliable.New(receiptOptions(rc))
+		q, e := redisjob.New(receiptOptions(rc))
 		if e != nil {
 			return "", e
 		}

@@ -68,6 +68,10 @@ import (
     "github.com/hyperf/hf/counter"
     "github.com/hyperf/hf/graphql"
     "github.com/hyperf/hf/httpserver"
+    "github.com/hyperf/hf/macro"
+    "github.com/hyperf/hf/macroable"
+    "github.com/hyperf/hf/queue/redisjob"
+    "github.com/hyperf/hf/queue/reliable"
     "github.com/hyperf/hf/memory"
     "github.com/hyperf/hf/openapi"
     "github.com/hyperf/hf/poolguard/mysqlsession"
@@ -91,6 +95,8 @@ var (
     _ *memory.Local = (*counter.Local)(nil)
     _ *swagger.Operation = (*openapi.Operation)(nil)
     _ = mysqlsession.WithTenant
+    _ *macroable.Registry[int, int, int] = (*macro.Registry[int, int, int])(nil)
+    _ *reliable.Queue = (*redisjob.Queue)(nil)
     _ *protocol.Mux = (*wire.Mux)(nil)
     _ = blade.New
     _ = viewengine.Blade
