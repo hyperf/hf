@@ -13,7 +13,7 @@ import (
 	"time"
 
 	"github.com/go-sql-driver/mysql"
-	component "github.com/hyperf/hf/components/database"
+	dbcomponent "github.com/hyperf/hf/components/database"
 	"github.com/hyperf/hf/data"
 	"github.com/hyperf/hf/database"
 )
@@ -102,7 +102,7 @@ func TestCatalogName(t *testing.T) {
 		{"bad connection", "", driver.ErrBadConn, false, "primary", nil},
 		{"invalid connection", "", mysql.ErrInvalidConn, false, "primary", nil},
 		{"eof", "", io.EOF, false, "primary", nil},
-		{"connect", "", component.ErrConnect, false, "primary", nil},
+		{"connect", "", dbcomponent.ErrConnect, false, "primary", nil},
 		{"unrelated timeout", "", context.DeadlineExceeded, false, "", context.DeadlineExceeded},
 	} {
 		t.Run(tc.label, func(t *testing.T) {

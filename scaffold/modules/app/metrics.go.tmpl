@@ -3,7 +3,7 @@ package app
 import(
  "net/http"
  [[if .Sentry]]
- component "github.com/hyperf/hf/components/sentry"
+ sentrycomponent "github.com/hyperf/hf/components/sentry"
  "github.com/hyperf/hf/sentry"
  [[else]]
  "log/slog"
@@ -31,7 +31,7 @@ func Recorder(s *telemetry.Signals)*telemetry.Recorder{return telemetry.NewRecor
 [[end]]
 
 //hyperf:provide
-func Observe(rec *telemetry.Recorder[[if .Sentry]],i *sentry.Integration,opts *component.Options[[end]])*web.GlobalMiddleware{
+func Observe(rec *telemetry.Recorder[[if .Sentry]],i *sentry.Integration,opts *sentrycomponent.Options[[end]])*web.GlobalMiddleware{
  observe:=func(next web.Handler)web.Handler{
  [[if .Sentry]]wrapped:=i.Middleware(opts.ProfileLabels)(next)[[end]]
  return func(r *http.Request)(web.Response,error){

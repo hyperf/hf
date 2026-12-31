@@ -57,8 +57,9 @@ func single(cfg *mysql.Config) (*sql.DB, error) {
 	return db, nil
 }
 
-// Probe needs a context with a deadline. The only schema change is an
-// isolated, unique table for the transactional cancellation check.
+// Probe exercises the local m3test fixture, including session reuse,
+// cancellation and connection loss. It requires a deadline and creates
+// a uniquely named table for the transactional cancellation check.
 func Probe(ctx context.Context, dsn string) (r Report, err error) {
 	if _, ok := ctx.Deadline(); !ok {
 		return r, errors.New("pool probe requires a deadline")

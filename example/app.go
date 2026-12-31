@@ -13,7 +13,7 @@ import (
 	"github.com/hyperf/hf/contextx"
 	"github.com/hyperf/hf/di"
 	"github.com/hyperf/hf/event"
-	"github.com/hyperf/hf/provider"
+	configprovider "github.com/hyperf/hf/provider"
 	"github.com/hyperf/hf/web"
 )
 
@@ -196,7 +196,7 @@ func (a *controller) show(r *http.Request) (web.Response, error) {
 func services(observe Observer) di.Provider {
 	return func(r *di.Registry) error {
 		if err := di.Provide(r, func(*di.Container) (*config.Repository, error) {
-			settings, err := provider.Merge(map[string]any{"greeting": map[string]any{"prefix": "Hi"}})
+			settings, err := configprovider.Merge(map[string]any{"greeting": map[string]any{"prefix": "Hi"}})
 			if err != nil {
 				return nil, err
 			}

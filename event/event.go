@@ -1,4 +1,5 @@
-// Package event dispatches synchronous events by exact name.
+// Package event dispatches synchronous events. Dispatcher uses exact names;
+// NamedDispatcher also supports explicit name matching rules.
 package event
 
 import (

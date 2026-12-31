@@ -16,8 +16,8 @@ import (
 	"time"
 
 	"github.com/hyperf/hf/data"
-	hf "github.com/hyperf/hf/grpc"
-	g "google.golang.org/grpc"
+	hfgrpc "github.com/hyperf/hf/grpc"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
 	"google.golang.org/grpc/metadata"
@@ -66,16 +66,16 @@ func checkReply(t *testing.T, msg *structpb.Struct, id string) {
 
 func checkCheckout(t *testing.T, host string) {
 	t.Helper()
-	c, err := hf.NewClient("passthrough:///"+host, hf.ClientConfig{Credentials: insecure.NewCredentials()}, g.WithChainStreamInterceptor(hf.StreamClient))
+	c, err := hfgrpc.NewClient("passthrough:///"+host, hfgrpc.ClientConfig{Credentials: insecure.NewCredentials()}, grpc.WithChainStreamInterceptor(hfgrpc.StreamClient))
 	grpcOK(t, err)
 	defer c.Close()
-	ctx, cancel := context.WithTimeout(hf.WithRequestID(t.Context(), "checkout-13"), 8*time.Second)
+	ctx, cancel := context.WithTimeout(hfgrpc.WithRequestID(t.Context(), "checkout-13"), 8*time.Second)
 	defer cancel()
 	find := func(id string, want codes.Code) {
 		t.Helper()
 		var header metadata.MD
 		out := new(structpb.Struct)
-		err := c.Invoke(ctx, "/grpc.Checkout/Find", wrapperspb.String(id), out, g.Header(&header))
+		err := c.Invoke(ctx, "/grpc.Checkout/Find", wrapperspb.String(id), out, grpc.Header(&header))
 		if status.Code(err) != want || !slices.Equal(header.Get("x-request-id"), []string{"checkout-13"}) {
 			t.Fatal(id, header, err)
 		}
@@ -86,11 +86,11 @@ func checkCheckout(t *testing.T, host string) {
 	find(firstOrder, codes.OK)
 	find("01", codes.InvalidArgument)
 	find(missingOrder, codes.NotFound)
-	open := func(ctx context.Context) *g.GenericClientStream[wrapperspb.StringValue, structpb.Struct] {
+	open := func(ctx context.Context) *grpc.GenericClientStream[wrapperspb.StringValue, structpb.Struct] {
 		t.Helper()
-		stream, err := c.NewStream(ctx, &g.StreamDesc{ClientStreams: true, ServerStreams: true}, "/grpc.Checkout/Exchange")
+		stream, err := c.NewStream(ctx, &grpc.StreamDesc{ClientStreams: true, ServerStreams: true}, "/grpc.Checkout/Exchange")
 		grpcOK(t, err)
-		return &g.GenericClientStream[wrapperspb.StringValue, structpb.Struct]{ClientStream: stream}
+		return &grpc.GenericClientStream[wrapperspb.StringValue, structpb.Struct]{ClientStream: stream}
 	}
 	stream := open(ctx)
 	for _, id := range []string{firstOrder, secondOrder, firstOrder} {
@@ -144,7 +144,7 @@ func TestM13Checkout(t *testing.T) {
 	}
 	ln, err := net.Listen("tcp4", "127.0.0.1:0")
 	grpcOK(t, err)
-	s, err := hf.NewServer(hf.ServerConfig{Plaintext: true}, g.ChainStreamInterceptor(hf.StreamServer(30*time.Second)))
+	s, err := hfgrpc.NewServer(hfgrpc.ServerConfig{Plaintext: true}, grpc.ChainStreamInterceptor(hfgrpc.StreamServer(30*time.Second)))
 	grpcOK(t, err)
 	registerCheckout(s, func(ctx context.Context, id string) (*data.Record, error) {
 		if id == missingOrder {
@@ -154,7 +154,7 @@ func TestM13Checkout(t *testing.T) {
 	})
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan error, 1)
-	go func() { done <- hf.Serve(ctx, s, ln, time.Second) }()
+	go func() { done <- hfgrpc.Serve(ctx, s, ln, time.Second) }()
 	defer func() { stop(); grpcOK(t, <-done) }()
 	checkCheckout(t, ln.Addr().String())
 }

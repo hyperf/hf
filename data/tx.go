@@ -1,6 +1,11 @@
-// Package data preserves the historical order interoperability API and
-// forwards transaction calls. The full module includes the local MySQL
-// and Redis fixtures. Use data/transaction for driver-independent code.
+// Package data preserves the order interoperability example and its original
+// transaction API. In the full module, importing data registers the MySQL
+// driver and includes the local MySQL and Redis fixtures. The bundled runtime
+// includes only the transaction aliases and [Within].
+//
+// New applications can use [github.com/hyperf/hf/data/transaction] for
+// transaction scopes and [github.com/hyperf/hf/database] for SQL queries.
+// Both accept a pool supplied by the application.
 package data
 
 import (

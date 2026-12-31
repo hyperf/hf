@@ -124,7 +124,7 @@ func (s starter) includes(path string) bool {
 		}
 	case strings.HasPrefix(path, "components/database/"), strings.HasPrefix(path, "queue/outbox/"):
 		return s.DB()
-	case strings.HasPrefix(path, "components/redis/"):
+	case strings.HasPrefix(path, "components/redis/"), strings.HasPrefix(path, "memory/"), strings.HasPrefix(path, "counter/"):
 		return s.Redis()
 	case strings.HasPrefix(path, "components/queue/"):
 		return s.Queue

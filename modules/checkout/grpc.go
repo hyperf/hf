@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/hyperf/hf/data"
-	hf "github.com/hyperf/hf/grpc"
-	g "google.golang.org/grpc"
+	hfgrpc "github.com/hyperf/hf/grpc"
+	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/types/known/structpb"
@@ -38,14 +38,14 @@ func (lookup orderLookup) find(ctx context.Context, req *wrapperspb.StringValue)
 	// Struct numeric fields are doubles. Keep the JSON document as text
 	// so nested business identifiers survive a round trip.
 	var out structpb.Struct
-	err = hf.MapResource(map[string]any{
+	err = hfgrpc.MapResource(map[string]any{
 		"id": row.ID, "tenant": row.Tenant, "note": row.Note, "amount": row.Amount,
 		"placed_at": row.PlacedAt, "payload_json": string(row.Payload), "version": row.Version,
 	}, &out)
 	return &out, err
 }
 
-func (lookup orderLookup) exchange(stream g.BidiStreamingServer[wrapperspb.StringValue, structpb.Struct]) error {
+func (lookup orderLookup) exchange(stream grpc.BidiStreamingServer[wrapperspb.StringValue, structpb.Struct]) error {
 	for {
 		req, err := stream.Recv()
 		if errors.Is(err, io.EOF) {
@@ -66,14 +66,14 @@ func (lookup orderLookup) exchange(stream g.BidiStreamingServer[wrapperspb.Strin
 
 type checkoutRPC interface {
 	find(context.Context, *wrapperspb.StringValue) (*structpb.Struct, error)
-	exchange(g.BidiStreamingServer[wrapperspb.StringValue, structpb.Struct]) error
+	exchange(grpc.BidiStreamingServer[wrapperspb.StringValue, structpb.Struct]) error
 }
 
-func registerCheckout(s *g.Server, lookup orderLookup) {
-	s.RegisterService(&g.ServiceDesc{
+func registerCheckout(s *grpc.Server, lookup orderLookup) {
+	s.RegisterService(&grpc.ServiceDesc{
 		ServiceName: "grpc.Checkout",
 		HandlerType: (*checkoutRPC)(nil),
-		Methods: []g.MethodDesc{{MethodName: "Find", Handler: func(srv any, ctx context.Context, decode func(any) error, intercept g.UnaryServerInterceptor) (any, error) {
+		Methods: []grpc.MethodDesc{{MethodName: "Find", Handler: func(srv any, ctx context.Context, decode func(any) error, intercept grpc.UnaryServerInterceptor) (any, error) {
 			req := new(wrapperspb.StringValue)
 			if err := decode(req); err != nil {
 				return nil, err
@@ -82,12 +82,12 @@ func registerCheckout(s *g.Server, lookup orderLookup) {
 			if intercept == nil {
 				return fn(ctx, req)
 			}
-			return intercept(ctx, req, &g.UnaryServerInfo{Server: srv, FullMethod: "/grpc.Checkout/Find"}, func(ctx context.Context, raw any) (any, error) {
+			return intercept(ctx, req, &grpc.UnaryServerInfo{Server: srv, FullMethod: "/grpc.Checkout/Find"}, func(ctx context.Context, raw any) (any, error) {
 				return fn(ctx, raw.(*wrapperspb.StringValue))
 			})
 		}}},
-		Streams: []g.StreamDesc{{StreamName: "Exchange", ServerStreams: true, ClientStreams: true, Handler: func(srv any, stream g.ServerStream) error {
-			return srv.(checkoutRPC).exchange(&g.GenericServerStream[wrapperspb.StringValue, structpb.Struct]{ServerStream: stream})
+		Streams: []grpc.StreamDesc{{StreamName: "Exchange", ServerStreams: true, ClientStreams: true, Handler: func(srv any, stream grpc.ServerStream) error {
+			return srv.(checkoutRPC).exchange(&grpc.GenericServerStream[wrapperspb.StringValue, structpb.Struct]{ServerStream: stream})
 		}}},
 	}, lookup)
 }
@@ -97,7 +97,7 @@ func GRPC(ctx context.Context, args []string, db *sql.DB) (string, error) {
 	if len(args) != 1 || !strings.HasPrefix(args[0], "127.0.0.1:") {
 		return "", errors.New("usage: shop grpc 127.0.0.1:PORT")
 	}
-	server, err := hf.NewServer(hf.ServerConfig{Plaintext: true}, g.ChainStreamInterceptor(hf.StreamServer(30*time.Second)), g.MaxConcurrentStreams(32))
+	server, err := hfgrpc.NewServer(hfgrpc.ServerConfig{Plaintext: true}, grpc.ChainStreamInterceptor(hfgrpc.StreamServer(30*time.Second)), grpc.MaxConcurrentStreams(32))
 	if err != nil {
 		return "", err
 	}
@@ -109,5 +109,5 @@ func GRPC(ctx context.Context, args []string, db *sql.DB) (string, error) {
 		return "", err
 	}
 	fmt.Println("LISTEN", ln.Addr())
-	return "stopped", hf.Serve(ctx, server, ln, 2*time.Second)
+	return "stopped", hfgrpc.Serve(ctx, server, ln, 2*time.Second)
 }

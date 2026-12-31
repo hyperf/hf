@@ -17,7 +17,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/hyperf/hf/cache"
-	"github.com/hyperf/hf/data"
+	"github.com/hyperf/hf/data/transaction"
 	"github.com/hyperf/hf/database"
 	"github.com/hyperf/hf/logger"
 	"github.com/hyperf/hf/modelcache"
@@ -154,7 +154,7 @@ func Put(ctx context.Context, args []string, c *Catalog) (string, error) {
 	); err != nil {
 		return "", err
 	}
-	return c.change(ctx, p.ID, func(tx *data.Scope) error {
+	return c.change(ctx, p.ID, func(tx *transaction.Scope) error {
 		// A tombstone is not a new product. Require an explicit restore.
 		existing, err := c.model.WithDeleted().Find(ctx, tx, p.ID)
 		switch {
@@ -175,7 +175,7 @@ func Delete(ctx context.Context, args []string, c *Catalog) (string, error) {
 	if len(args) != 1 || !productID.MatchString(args[0]) {
 		return "", errors.New("usage: product-delete ID")
 	}
-	return c.change(ctx, args[0], func(tx *data.Scope) error { return c.model.Delete(ctx, tx, args[0]) })
+	return c.change(ctx, args[0], func(tx *transaction.Scope) error { return c.model.Delete(ctx, tx, args[0]) })
 }
 
 //hyperf:command product-restore
@@ -183,10 +183,10 @@ func Restore(ctx context.Context, args []string, c *Catalog) (string, error) {
 	if len(args) != 1 || !productID.MatchString(args[0]) {
 		return "", errors.New("usage: product-restore ID")
 	}
-	return c.change(ctx, args[0], func(tx *data.Scope) error { return c.model.Restore(ctx, tx, args[0]) })
+	return c.change(ctx, args[0], func(tx *transaction.Scope) error { return c.model.Restore(ctx, tx, args[0]) })
 }
 
-func (c *Catalog) change(ctx context.Context, id string, apply func(*data.Scope) error) (string, error) {
+func (c *Catalog) change(ctx context.Context, id string, apply func(*transaction.Scope) error) (string, error) {
 	// This lease only reduces contention. Correctness still relies on the SQL
 	// primary key and transaction. Never retry an ambiguous commit automatically.
 	lease, err := c.cache.Acquire(ctx, id, 10*time.Second)
@@ -198,7 +198,7 @@ func (c *Catalog) change(ctx context.Context, id string, apply func(*data.Scope)
 		defer cancel()
 		_ = lease.Release(release)
 	}()
-	out := c.router.Session().Within(ctx, func(tx *data.Scope) error {
+	out := c.router.Session().Within(ctx, func(tx *transaction.Scope) error {
 		if err := apply(tx); err != nil {
 			return err
 		}

@@ -11,7 +11,7 @@ import (
 	"time"
 
 	"github.com/go-sql-driver/mysql"
-	component "github.com/hyperf/hf/components/database"
+	dbcomponent "github.com/hyperf/hf/components/database"
 	"github.com/hyperf/hf/database"
 )
 
@@ -41,7 +41,7 @@ func catalogName(ctx context.Context, s *database.Session, id uint64, confirmMis
 	}
 	var op *net.OpError
 	disconnected := errors.As(err, &op) || errors.Is(err, driver.ErrBadConn) ||
-		errors.Is(err, mysql.ErrInvalidConn) || errors.Is(err, io.EOF) || errors.Is(err, component.ErrConnect)
+		errors.Is(err, mysql.ErrInvalidConn) || errors.Is(err, io.EOF) || errors.Is(err, dbcomponent.ErrConnect)
 	if timedOut || disconnected || (confirmMiss && errors.Is(err, sql.ErrNoRows)) {
 		return lookup(ctx, s.Primary())
 	}

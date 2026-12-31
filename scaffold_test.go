@@ -128,6 +128,8 @@ func TestM16StarterSelection(t *testing.T) {
 	}{
 		{ProjectOptions{Preset: "minimal"}, "http"},
 		{ProjectOptions{With: []string{"cache"}}, "http,orm,cache"},
+		{ProjectOptions{With: []string{"redis"}}, "http,redis"},
+		{ProjectOptions{With: []string{"database"}}, "http,database"},
 		{ProjectOptions{With: []string{"schedule"}}, "http,queue,schedule"},
 		{ProjectOptions{With: []string{"rabbit"}}, "http,rabbit"},
 		{ProjectOptions{With: []string{"rabbit", "queue"}}, "http,queue,rabbit"},
@@ -145,7 +147,10 @@ func TestM16StarterSelection(t *testing.T) {
 		for path, want := range map[string]bool{
 			"framework/starter/catalog": st.ORM, "framework/queue/reliable/transition.lua": st.Queue,
 			"framework/queue/rabbit": st.Rabbit, "modules/app/rabbit.go": st.Rabbit,
-			"framework/cache": st.Cache, "framework/schedule": st.Schedule,
+			"framework/openapi": true, "framework/httpserver": true,
+			"framework/counter": st.Redis(), "framework/memory": st.Redis(),
+			"framework/poolguard/mysqlsession": true,
+			"framework/cache":                  st.Cache, "framework/schedule": st.Schedule,
 			"modules/app/rpc.go": st.RPC, "modules/app/redis.go": st.Redis(), "modules/orders": false,
 			"modules/app/metrics.go": st.Metrics, ".dockerignore": true,
 		} {

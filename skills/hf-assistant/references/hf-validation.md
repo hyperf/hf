@@ -14,6 +14,8 @@ Bind HF JSON or form requests and validate nested fields.
    `bind:"json,enabled,optional"` 允许省略，`web.Optional[bool]` 的 `Get()` 保留是否传入。只对需要清空的字段用 `web.Optional[*string]`，校验允许空值时设 `Nullable: true`。条件必填规则仍生效。不要用包装类型做响应或模型字段。
 4. 检查资源、字段和清空权限，按白名单取出已传字段。空变更集跳过写入和通知。`UpdateColumns` 只按主键更新。用 [仓储条件更新](hf-database.md) 的 `UpdateColumnsWhere` 同时检查租户、软删除和预期版本。需要模型事件时合并到副本后用 `UpdateDirty`。
 
+若 `hf help make request` 列出 `--pkg`，可用 `hf make request --patch --pkg productpatch product`，在处理器中导入 `modules/productpatch` 并调用 `productpatch.Bind`。保留原有授权与字段存在性检查。
+
 ## 核验
 
 在目标版本运行 `go doc github.com/hyperf/hf/validation.FormRequest`，确认 Authorize 和校验规则从哪个入口调用。

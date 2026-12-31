@@ -27,6 +27,12 @@ func TestListToolCommands(t *testing.T) {
 		if c.Name == "" || !strings.HasPrefix(c.Usage, "hf "+c.Name) || !strings.Contains(text.String(), c.Usage+"\n") || !strings.Contains(usage, c.Usage) || slices.Contains(names, c.Name) {
 			t.Fatalf("invalid listing: %+v", c)
 		}
+		if strings.HasPrefix(c.Name, "make ") {
+			module := c.Name != "make migration" && c.Name != "make model"
+			if strings.Contains(c.Usage, "[--pkg PACKAGE] NAME [DIR]") != module {
+				t.Fatalf("wrong package option: %+v", c)
+			}
+		}
 		names = append(names, c.Name)
 	}
 	if !slices.IsSorted(names) {
@@ -41,6 +47,20 @@ func TestListToolCommands(t *testing.T) {
 		var w bytes.Buffer
 		if err := listTools(&w, args); err == nil || w.Len() != 0 {
 			t.Fatalf("accepted %q", args)
+		}
+	}
+}
+
+func TestAspectHelp(t *testing.T) {
+	for _, name := range []string{"make aspect", "aop gen"} {
+		var text bytes.Buffer
+		if err := writeHelp(&text, strings.Fields(name)); err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"hf make aspect", "//hyperf:weave", "hf aop gen", "compile-time advice"} {
+			if !strings.Contains(text.String(), want) {
+				t.Fatalf("%s: missing %q in %s", name, want, text.String())
+			}
 		}
 	}
 }

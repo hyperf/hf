@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hyperf/hf/async"
+	orderqueue "github.com/hyperf/hf/async"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -17,8 +17,8 @@ import (
 // own and close them, including when a one-shot command returns an error.
 //
 //hyperf:provide
-func OrderQueue(db *sql.DB, cache *redis.Client) *async.Queue {
-	return &async.Queue{DB: db, R: cache}
+func OrderQueue(db *sql.DB, cache *redis.Client) *orderqueue.Queue {
+	return &orderqueue.Queue{DB: db, R: cache}
 }
 
 func validEventID(id string) bool {
@@ -26,7 +26,7 @@ func validEventID(id string) bool {
 	if len(parts) != 3 || parts[0] != "order" {
 		return false
 	}
-	// Match async.Decode: canonical unsigned BIGINT order and positive SQL INT version.
+	// Match orderqueue.Decode: canonical unsigned BIGINT order and positive SQL INT version.
 	order, err := strconv.ParseUint(parts[1], 10, 64)
 	if err != nil || order == 0 || strconv.FormatUint(order, 10) != parts[1] {
 		return false
@@ -49,7 +49,7 @@ func queueResult(id, status string, err error) (string, error) {
 // Relay publishes one outbox event without forcing redelivery on retries.
 //
 //hyperf:command relay
-func Relay(ctx context.Context, args []string, q *async.Queue) (string, error) {
+func Relay(ctx context.Context, args []string, q *orderqueue.Queue) (string, error) {
 	if len(args) != 1 || !validEventID(args[0]) {
 		return "", errors.New("usage: shop relay order:<id>:<version>")
 	}
@@ -63,7 +63,7 @@ func Relay(ctx context.Context, args []string, q *async.Queue) (string, error) {
 // The queue applies the inbox transaction before acknowledging the delivery.
 //
 //hyperf:command consume
-func Consume(ctx context.Context, args []string, q *async.Queue) (string, error) {
+func Consume(ctx context.Context, args []string, q *orderqueue.Queue) (string, error) {
 	if len(args) != 0 {
 		return "", errors.New("usage: shop consume")
 	}

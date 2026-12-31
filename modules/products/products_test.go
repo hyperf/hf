@@ -9,6 +9,8 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"os"
+	"os/exec"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +20,23 @@ import (
 	"github.com/hyperf/hf/di"
 	"github.com/hyperf/hf/wired"
 )
+
+func TestCatalogBorrowsPool(t *testing.T) {
+	// The full shop in wired deliberately loads MySQL for checkout. Inspect
+	// the standalone catalog so that registration cannot mask a dependency.
+	cmd := exec.Command("go", "list", "-mod=readonly", "-deps", ".")
+	cmd.Env = append(os.Environ(), "GOWORK=off", "GOPROXY=off")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("list catalog dependencies: %v: %s", err, out)
+	}
+	for _, dep := range strings.Fields(string(out)) {
+		switch dep {
+		case "github.com/hyperf/hf/data", "github.com/go-sql-driver/mysql":
+			t.Errorf("catalog should use the caller's SQL pool without importing %s", dep)
+		}
+	}
+}
 
 func TestLiveProducts(t *testing.T) {
 	if os.Getenv("M8_LIVE") != "1" && os.Getenv("M9_LIVE") != "1" {

@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/hyperf/hf/config"
+	"github.com/hyperf/hf/counter"
 	"github.com/hyperf/hf/dag"
-	"github.com/hyperf/hf/memory"
 	"github.com/hyperf/hf/process"
 	"github.com/hyperf/hf/queue"
 	"github.com/hyperf/hf/queue/kafka"
@@ -139,7 +139,7 @@ func Worker(ctx context.Context, args []string, j *Jobs) (output string, resultE
 	}
 	defer pool.Shutdown(context.WithoutCancel(ctx))
 	var registry queue.Registry
-	var attempts memory.Local
+	var attempts counter.Local
 	err = registry.Handle(auditJob, j.store.Wrap(func(c context.Context, tx *sql.Tx, m queue.Message) error {
 		f, e := task.Submit(c, pool, func(work context.Context) (struct{}, error) {
 			if _, e := attempts.Add(work, 1); e != nil {

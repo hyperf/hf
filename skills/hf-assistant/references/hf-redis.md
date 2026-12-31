@@ -9,6 +9,8 @@ Configure HF Redis sessions and test multi-Sentinel failover.
 1. 单实例看地址、前缀、凭证来源与拨号、读写、等待超时，约束池上限。多 Sentinel 在应用中配置 go-redis 的 `redis.NewFailoverClient`，明确 MasterName、SentinelAddrs 与两套认证。连接与命令重试策略分别核实，写入结果不明先查账。
 2. 先查 `go doc github.com/hyperf/hf/session`，随附版本可能无此包。`session.New` 共享调用方客户端，配置 Namespace、Name、正整秒 TTL。请求内 Load，发送响应前 Commit，登录切换轮换 ID。只在本地 HTTP 测试关闭安全 Cookie 要求。用 [hf-observability](hf-observability.md) 关联错误和连接指标。
 
+计数先查 `go doc github.com/hyperf/hf/counter.NewShared`。随附运行时仅 Redis 相关预设包含该包。`counter.Local` 只在进程内累加，`counter.NewShared` 借用 Redis 客户端。写入结果不明时避免盲目重试。旧入口 `memory` 继续可用。
+
 ## 核验
 
 在目标版本运行 `go doc github.com/hyperf/hf/session.Options`，确认 Cookie 名、命名空间和生存期限制。

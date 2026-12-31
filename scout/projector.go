@@ -1,5 +1,7 @@
-// Package scout projects versioned model changes into a search index.
-// Model code explicitly schedules work at the SQL commit boundary.
+// Package scout projects versioned model changes into Elasticsearch.
+// Applications submit changes explicitly with [Projector.Apply] or schedule
+// them at the SQL commit boundary with [Projector.AfterCommit].
+// Use [github.com/hyperf/hf/elasticsearch] for direct index operations.
 package scout
 
 import (
@@ -20,6 +22,9 @@ type Change struct {
 	Deleted bool
 }
 
+// Engine writes Elasticsearch documents and returns one result per document
+// in input order. [Projector.Rebuild] and [Projector.Search] require further
+// operations supported by [es.Client].
 type Engine interface {
 	Bulk(context.Context, string, []es.Document) ([]es.Result, error)
 }

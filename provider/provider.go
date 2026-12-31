@@ -1,4 +1,6 @@
-// Package provider merges ordered component configurations for Hyperf.
+// Package provider combines configuration data. Use Assemble or AssembleContext
+// for startup and Merge for PHP configuration compatibility. Register services
+// with di.Provider or generated declarations, not configuration keys.
 package provider
 
 import (

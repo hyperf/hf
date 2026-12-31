@@ -46,20 +46,20 @@ var toolCommands = []toolCommand{
 	{"help", "hf help"},
 	{"inspect", "hf inspect [DIR]"},
 	{"list", "hf list [--json]"},
-	{"make api", "hf make api NAME [DIR]"},
-	{"make aspect", "hf make aspect NAME [DIR]"},
-	{"make command", "hf make command NAME [DIR]"},
-	{"make component", "hf make component NAME [DIR]"},
-	{"make consumer", "hf make consumer NAME [DIR]"},
-	{"make job", "hf make job NAME [DIR]"},
-	{"make listener", "hf make listener NAME [DIR]"},
-	{"make middleware", "hf make middleware NAME [DIR]"},
+	{"make api", "hf make api [--pkg PACKAGE] NAME [DIR]"},
+	{"make aspect", "hf make aspect [--pkg PACKAGE] NAME [DIR]"},
+	{"make command", "hf make command [--pkg PACKAGE] NAME [DIR]"},
+	{"make component", "hf make component [--pkg PACKAGE] NAME [DIR]"},
+	{"make consumer", "hf make consumer [--pkg PACKAGE] NAME [DIR]"},
+	{"make job", "hf make job [--pkg PACKAGE] NAME [DIR]"},
+	{"make listener", "hf make listener [--pkg PACKAGE] NAME [DIR]"},
+	{"make middleware", "hf make middleware [--pkg PACKAGE] NAME [DIR]"},
 	{"make migration", "hf make migration VERSION TABLE KEY:TYPE,COLUMN:TYPE,... [DIR]\nhf make migration --from-db VERSION TABLE [DIR]"},
 	{"make model", "hf make model NAME TABLE KEY:TYPE,COLUMN:TYPE,... [DIR]\nhf make model --from-db NAME TABLE [--bool=COLUMN,...] [DIR]"},
-	{"make module", "hf make module NAME [DIR]"},
-	{"make request", "hf make request [--patch] NAME [DIR]"},
-	{"make rpc", "hf make rpc NAME [DIR]"},
-	{"make service", "hf make service NAME [DIR]"},
+	{"make module", "hf make module [--pkg PACKAGE] NAME [DIR]"},
+	{"make request", "hf make request [--patch] [--pkg PACKAGE] NAME [DIR]"},
+	{"make rpc", "hf make rpc [--pkg PACKAGE] NAME [DIR]"},
+	{"make service", "hf make service [--pkg PACKAGE] NAME [DIR]"},
 	{"new", "hf new [--json] [--preset orders|minimal|service] [--with rpc,orm,cache,queue,schedule,metrics,database,redis,sentry,rabbit] [--require VERSION] DIR [MODULE]"},
 	{"run", "hf run COMMAND [ARG...]"},
 	{"serve", "hf serve [address]"},
@@ -129,6 +129,9 @@ func writeHelp(w io.Writer, args []string) error {
 			continue
 		}
 		text := cmd.Usage
+		if strings.Contains(text, "[--pkg PACKAGE]") {
+			text += "\n\nUse --pkg before the business name to choose a Go package and its modules/ directory. Routes, commands and configuration keys keep the business name. Existing directories are never overwritten."
+		}
 		switch cmd.Name {
 		case "help":
 			text += "\n" + toolHelpUsage + "\n" + appHelpUsage
@@ -138,6 +141,8 @@ func writeHelp(w io.Writer, args []string) error {
 			text += "\n" + updateHelp
 		case "aop check":
 			text += "\n\nInspect generated wrappers and compile-time advice in the current module (default ./...). No files are repaired. Missing, stale and orphan wrappers fail the check. --strict also rejects compile-time advice without aop.Require. Verify the built executable separately."
+		case "aop gen":
+			text += "\n\nGenerate compile-time advice for an existing target in its own package. Build with hf go or hf build to apply the binding. Use hf make aspect to create a module with a //hyperf:weave wrapper."
 		case "build":
 			text += "\n\nCheck the assembly and build dist/app and dist/SHA256SUMS. Use --force or -f to replace an existing dist/ only if it contains just app and its matching SHA256SUMS. Set HF_APP_VERSION and HF_APP_COMMIT to stamp public release identifiers."
 		case "dev":
@@ -154,7 +159,9 @@ func writeHelp(w io.Writer, args []string) error {
 		case "skills uninstall":
 			text += "\n\nRemove unmodified managed files only. Resolve local edits first."
 		case "make command":
-			text += "\n\nQuote a multi-word name, e.g. hf make command \"report daily\"."
+			text += "\n\nQuote a multi-word name, e.g. hf make command \"report daily\". To add a distinct report_daily command, use hf make command --pkg daily report_daily."
+		case "make aspect":
+			text += "\n\nCreate a module with a typed //hyperf:weave wrapper. Call the generated Service.Process method to run the advice. For compile-time advice on an existing target, use hf aop gen."
 		case "make api":
 			text += "\n\nGenerate an in-memory notebook API and refresh the assembly."
 		}

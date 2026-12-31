@@ -1,4 +1,5 @@
 // Package application owns the HTTP server and the lifetime of its dependencies.
+// New callers can use [github.com/hyperf/hf/httpserver] with the same types.
 package application
 
 import (

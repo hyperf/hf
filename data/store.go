@@ -10,7 +10,8 @@ import (
 	"time"
 )
 
-// Local lab only. Never take a production DSN from the surrounding shell.
+// Open connects to the local order fixture on one of its two test ports.
+// It ignores application connection settings.
 func Open() (*sql.DB, func() error, error) {
 	port := os.Getenv("M3_DB_PORT")
 	if port == "" {
@@ -33,6 +34,8 @@ func Open() (*sql.DB, func() error, error) {
 	}
 	return db, db.Close, nil
 }
+
+// Cache connects to the order fixture's local Redis instance.
 func Cache() (*redis.Client, func() error, error) {
 	client := redis.NewClient(&redis.Options{Addr: "127.0.0.1:16379", DB: 0, Protocol: 2, MaxRetries: -1, ContextTimeoutEnabled: true})
 	c, cancel := context.WithTimeout(context.Background(), 4*time.Second)

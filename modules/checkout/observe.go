@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hyperf/hf/application"
+	"github.com/hyperf/hf/httpserver"
 	"github.com/hyperf/hf/logger"
 	"github.com/hyperf/hf/queue"
 	"github.com/hyperf/hf/queue/redisstream"
@@ -228,7 +228,7 @@ func Observe(ctx context.Context, args []string, g *OrderRPC, db *sql.DB, rc *re
 		}()
 	}
 	fmt.Println("LISTEN", ln.Addr())
-	err = application.Serve(run, ln, mux, nil, 3*time.Second)
+	err = httpserver.Serve(run, ln, mux, nil, 3*time.Second)
 	cancel()
 	if task != nil {
 		err = errors.Join(err, <-done)

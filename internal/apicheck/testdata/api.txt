@@ -316,6 +316,10 @@ contextx	func Has(ctx context.Context, key string) bool
 contextx	func New(parent context.Context) context.Context
 contextx	func Set(ctx context.Context, key string, value any) error
 contextx	var ErrNoScope error
+counter	func NewShared(client github.com/redis/go-redis/v9.Cmdable, key string) (*Shared, error)
+counter	type Counter = memory.Counter
+counter	type Local = memory.Local
+counter	type Shared = memory.Shared
 dag	field Node.Compute func(context.Context, map[string]any) (any, error)
 dag	field Node.DependsOn []string
 dag	field Node.Name string
@@ -727,6 +731,10 @@ httpclient	field HTTP2Config.TLS *crypto/tls.Config
 httpclient	field HTTP2Config.Timeout time.Duration
 httpclient	func NewHTTP2(c HTTP2Config) (*net/http.Client, error)
 httpclient	type HTTP2Config struct
+httpserver	func Serve(ctx context.Context, ln net.Listener, handler net/http.Handler, closeApp func() error, grace time.Duration) error
+httpserver	func ServeWithTimeouts(ctx context.Context, ln net.Listener, handler net/http.Handler, closeApp func() error, grace time.Duration, timeouts HTTPTimeouts) error
+httpserver	type Drainer = application.Drainer
+httpserver	type HTTPTimeouts = application.HTTPTimeouts
 invocation	const Command Kind = "command"
 invocation	const HTTP Kind = "http"
 invocation	const Job Kind = "job"
@@ -802,6 +810,10 @@ modelcache	func New[T any, K comparable](store *cache.Store, ttl time.Duration, 
 modelcache	type Invalidations struct
 modelcache	type Model[T any, K comparable] struct
 modelcache	var ErrIdentity error
+openapi	func Generate(service string, version string, ops ...Operation) ([]byte, error)
+openapi	type Operation = swagger.Operation
+openapi	type Response = swagger.Response
+openapi	type Schema = swagger.Schema
 orm	const Created Event = "created"
 orm	const Creating Event = "creating"
 orm	const Deleted Event = "deleted"
@@ -879,6 +891,8 @@ poolguard	func Probe(ctx context.Context, dsn string) (r Report, err error)
 poolguard	func WithTenant(ctx context.Context, db *database/sql.DB, tenant string, fn func(Session) error) (err error)
 poolguard	type Report struct
 poolguard	type Session interface{ExecContext(context.Context, string, ...any) (database/sql.Result, error); QueryContext(context.Context, string, ...any) (*database/sql.Rows, error); QueryRowContext(context.Context, string, ...any) *database/sql.Row}
+poolguard/mysqlsession	func WithTenant(ctx context.Context, db *database/sql.DB, tenant string, fn func(Session) error) (err error)
+poolguard/mysqlsession	type Session interface{ExecContext(context.Context, string, ...any) (database/sql.Result, error); QueryContext(context.Context, string, ...any) (*database/sql.Rows, error); QueryRowContext(context.Context, string, ...any) *database/sql.Row}
 process	field Config.Args []string
 process	field Config.Delay time.Duration
 process	field Config.Env []string

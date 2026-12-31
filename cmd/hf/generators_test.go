@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"go/format"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +12,102 @@ import (
 
 	"github.com/hyperf/hf"
 )
+
+func TestMakePackageTemplates(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "modules"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	// Check every template without invoking the Go tool once per kind.
+	for _, kind := range []string{
+		"api", "aspect", "command", "component", "consumer", "job", "listener",
+		"middleware", "module", "request", "request --patch", "rpc", "service",
+	} {
+		t.Run(kind, func(t *testing.T) {
+			want := strings.Fields(kind)[0] + "_billing"
+			if kind == "api" || kind == "module" {
+				want = "billing"
+			}
+			orig, err := planModule(append(strings.Fields(kind), "billing", root))
+			if err != nil || orig.pkg != want {
+				t.Fatalf("default package: want %s, got %+v, %v", want, orig, err)
+			}
+			custom, err := planModule(append(strings.Fields(kind), "--pkg", "invoices", "billing", root))
+			if err != nil || custom.pkg != "invoices" {
+				t.Fatalf("custom package: %+v, %v", custom, err)
+			}
+			// Only the package clause and package documentation may differ.
+			expected := strings.Replace(orig.source, "package "+want+"\n", "package invoices\n", 1)
+			expected = strings.Replace(expected, "// Package "+want+" ", "// Package invoices ", 1)
+			if custom.source != expected || !strings.Contains(custom.source, "package invoices\n") || orig.note != custom.note {
+				t.Fatalf("package or business name changed unexpectedly: %s", custom.source)
+			}
+			if _, err := format.Source([]byte(custom.source)); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestMakePackageConflict(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "modules", "service_billing")
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(dir, "entry.go")
+	const original = "package service_billing\n"
+	if err := os.WriteFile(file, []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{
+		{"make", "service", "--pkg", "service_billing", "billing", root},
+		{"make", "service", "billing", root},
+		{"make", "module", "service_billing", root},
+		{"make", "request", "--pkg", "service_billing", "--patch", "edit", root},
+		{"make", "request", "--patch", "--pkg", "service_billing", "edit", root},
+	} {
+		err := run(args)
+		if !errors.Is(err, os.ErrExist) || !strings.Contains(err.Error(), "--pkg") || !strings.Contains(err.Error(), dir) {
+			t.Errorf("%q: expected conflict with package hint, got %v", args, err)
+		}
+		if data, err := os.ReadFile(file); err != nil || string(data) != original {
+			t.Fatalf("%q: existing module changed: %q, %v", args, data, err)
+		}
+	}
+}
+
+func TestInvalidMakePackage(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Mkdir(filepath.Join(root, "modules"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	for _, pkg := range []string{
+		"", "_", "_hidden", "7days", "a-b", "a/b", "../escape", "a b", "func", "main", "init",
+		"vendor", "internal", "testdata", "con", "nul", "com1", strings.Repeat("p", 64),
+	} {
+		err := run([]string{"make", "module", "--pkg", pkg, "billing", root})
+		if err == nil || !strings.Contains(err.Error(), "invalid --pkg") {
+			t.Errorf("invalid package %q: %v", pkg, err)
+		}
+	}
+	for _, args := range [][]string{
+		{"module", "--pkg"}, {"module", "--pkg", "billing"},
+		{"module", "--pkg", "one", "--pkg", "two", "billing", root},
+		{"module", "--pkg", "one", "../escape", root},
+		{"module", "billing", "--pkg", "one", root},
+		{"service", "--pkg", "one", "bad__key", root},
+		{"command", "--pkg", "one", "serve show", root},
+		{"command", "--patch", "--pkg", "one", "order show", root},
+	} {
+		if err := run(append([]string{"make"}, args...)); err == nil {
+			t.Errorf("accepted %q", args)
+		}
+	}
+	if entries, err := os.ReadDir(filepath.Join(root, "modules")); err != nil || len(entries) != 0 {
+		t.Fatalf("invalid arguments changed project: %v, %v", entries, err)
+	}
+}
 
 func TestModuleGenerators(t *testing.T) {
 	t.Setenv("GOWORK", "off")
@@ -42,10 +139,10 @@ import "context"
 //hyperf:command app info
 func Conflict(context.Context, []string) (string, error) { return "", nil }
 `), 0600))
-	if err := run([]string{"make", "aspect", "note", root}); err == nil || !strings.Contains(err.Error(), "duplicate command") {
+	if err := run([]string{"make", "aspect", "--pkg", "decorators", "note", root}); err == nil || !strings.Contains(err.Error(), "duplicate command") {
 		t.Fatalf("expected assembly conflict, got %v", err)
 	}
-	if _, err := os.Lstat(filepath.Join(root, "modules", "aspect_note")); !os.IsNotExist(err) {
+	if _, err := os.Lstat(filepath.Join(root, "modules", "decorators")); !os.IsNotExist(err) {
 		t.Fatalf("left partial aspect: %v", err)
 	}
 	if !bytes.Equal(before, read(manifest)) || !bytes.Equal(wired, read(code)) {
@@ -53,14 +150,18 @@ func Conflict(context.Context, []string) (string, error) { return "", nil }
 	}
 	must(os.Remove(conflict))
 
-	must(run([]string{"make", "command", "reports show", root}))
-	const report = "modules/command_reports_show/entry.go"
+	must(run([]string{"make", "command", "order show", root}))
+	const report = "modules/command_order_show/entry.go"
 	src := read(report)
-	if !bytes.Contains(src, []byte("//hyperf:command reports show\n")) || !bytes.Contains(src, []byte("//hf:usage reports show TEXT\n")) {
+	if !bytes.Contains(src, []byte("//hyperf:command order show\n")) || !bytes.Contains(src, []byte("//hf:usage order show TEXT\n")) {
 		t.Fatalf("missing command or usage in %s", src)
 	}
-	if err := run([]string{"make", "command", "reports_show", root}); !errors.Is(err, os.ErrExist) || !bytes.Equal(src, read(report)) {
+	if err := run([]string{"make", "command", "order_show", root}); !errors.Is(err, os.ErrExist) || !bytes.Equal(src, read(report)) {
 		t.Fatalf("package collision changed the existing command or returned %v", err)
+	}
+	must(run([]string{"make", "command", "--pkg", "orders", "order_show", root}))
+	if !bytes.HasPrefix(read("modules/orders/entry.go"), []byte("package orders\n")) || !bytes.Equal(src, read(report)) {
+		t.Fatal("custom package did not preserve both commands")
 	}
 
 	for _, kind := range []string{"middleware", "listener", "request", "aspect"} {
@@ -110,8 +211,10 @@ func TestGeneratedModules(t *testing.T) {
 	app, err := wired.Build()
 	if err != nil { t.Fatal(err) }
 	defer func() { if err := app.Close(); err != nil { t.Error(err) } }()
-	if out, err := app.Call(t.Context(), "reports show", "all"); err != nil || out != "reports show: all" {
-		t.Fatal(out, err)
+	for _, name := range []string{"order show", "order_show"} {
+		if out, err := app.Call(t.Context(), name, "all"); err != nil || out != name+": all" {
+			t.Fatal(name, out, err)
+		}
 	}
 	request := func(text string) *http.Request {
 		r := httptest.NewRequest("POST", "/note", strings.NewReader("{\"text\":\""+text+"\"}"))

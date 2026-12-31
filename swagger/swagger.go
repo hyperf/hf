@@ -1,4 +1,5 @@
 // Package swagger generates separate OpenAPI 3.0 documents for named services.
+// New callers can use [github.com/hyperf/hf/openapi] with the same types.
 package swagger
 
 import (

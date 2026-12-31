@@ -9,6 +9,8 @@ Split services into HF modules and inspect generated wiring.
 1. 按业务职责选 `hf make module catalog` 创建单模块或 `hf make service greeting` 建共享执行逻辑与多入口。检查 `modules/` 下的声明与处理器，把纯计算留在普通 Go 包。
 2. `hf make` 会更新装配，手改声明后跑 `hf generate .`。用 `hf inspect .` 看整体，以 `hf explain 'service greeting'` 追到构造链。检查 `wired/manifest.json` 与源码是否一致，优先修正声明。
 
+生成前看对应的 `hf help make service` 等帮助。若 `modules/service_billing` 已被占用，支持 `--pkg` 的 CLI 可执行 `hf make service --pkg billingapi billing`。包路径改为 `modules/billingapi`，配置仍是 `services.billing`。先核对命令、路由和任务名是否重复，勿删除原目录。
+
 ## 核验
 
 在目标版本运行 `hf help explain`，确认能追踪命令名和方法加路径两种入口。

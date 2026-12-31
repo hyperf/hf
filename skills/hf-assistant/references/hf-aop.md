@@ -13,6 +13,8 @@ Generate, explain and test HF compile-time AOP bindings and Match exclusions.
 
 外部组件能注册入口，并不保证其内部目标可以织入。检查 `dependency_binding`，按最近的 `go.mod` 核对模块归属。把必需目标移入应用模块，或让组件显式调用切面逻辑。保持构建标签与 `CGO_ENABLED` 一致，实际运行构建产物核对业务输出。
 
+`aop.Bind` 是编译期标记，`aspect.Bind` 返回可立即调用的方法。`hf make aspect note` 使用 `//hyperf:weave` 生成公开方法。先按项目已有构建方式选一条路径，再验证实际调用次数。
+
 ## 核验
 
 先用 `hf help aop check` 和 `hf help aop gen` 确认目标版本支持相应开关。静态检查仅覆盖当前构建条件选中的本地包。用实际产物测试放行和拒绝路径。

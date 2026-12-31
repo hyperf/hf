@@ -11,10 +11,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hyperf/hf/application"
 	"github.com/hyperf/hf/data"
 	"github.com/hyperf/hf/discovery"
 	"github.com/hyperf/hf/governance"
+	"github.com/hyperf/hf/httpserver"
 	"github.com/hyperf/hf/rpc"
 	"github.com/hyperf/hf/telemetry"
 )
@@ -75,7 +75,7 @@ func RPCServe(ctx context.Context, args []string, g *OrderRPC) (string, error) {
 	run, stop := context.WithCancel(context.WithoutCancel(ctx))
 	defer stop()
 	served := make(chan error, 1)
-	go func() { served <- application.Serve(run, ln, mux, nil, 3*time.Second) }()
+	go func() { served <- httpserver.Serve(run, ln, mux, nil, 3*time.Second) }()
 	reg, err := discovery.RegisterScoped(ctx, g.registry, discovery.Instance{
 		Service: "orders", ID: args[1], Node: discovery.Node{URL: "http://" + ln.Addr().String() + "/rpc", Weight: 1},
 	})
@@ -176,7 +176,7 @@ func RPCGateway(ctx context.Context, args []string, g *OrderRPC) (string, error)
 	done := make(chan error, 1)
 	go func() { done <- g.follow(run); stop() }()
 	fmt.Println("LISTEN", ln.Addr())
-	err = application.Serve(run, ln, mux, nil, 3*time.Second)
+	err = httpserver.Serve(run, ln, mux, nil, 3*time.Second)
 	stop()
 	watchErr := <-done
 	if errors.Is(watchErr, context.Canceled) {

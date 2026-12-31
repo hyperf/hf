@@ -1,4 +1,5 @@
-// Package hf embeds only the local runtime, keeping new projects relocatable.
+// Package hf creates applications with a relocatable runtime or a pinned
+// framework module. See [github.com/hyperf/hf/kernel] for application startup.
 package hf
 
 import (
@@ -19,7 +20,8 @@ import (
 //go:embed governance/*.go telemetry/*.go protocol/*.go rpc/*.go discovery/*.go configcenter/*.go httpclient/*.go
 //go:embed internal/errutil/*.go internal/jobwire/*.go internal/sqlparam/*.go queue/*.go queue/rabbit/*.go dag/*.go task/*.go process/*.go
 //go:embed queue/outbox/*.go queue/outbox/schema.sql queue/outbox/inbox.sql
-//go:embed collection/*.go snowflake/*.go
+//go:embed collection/*.go snowflake/*.go openapi/*.go httpserver/*.go poolguard/mysqlsession/*.go
+//go:embed memory/*.go counter/*.go
 //go:embed hftest/*.go hftest/factory/*.go hftest/fake/*.go
 //go:embed watcher/*.go carbon/*.go constants/*.go rpn/*.go translation/*.go view/*.go viewengine/*.go swagger/*.go filesystem/*.go elasticsearch/*.go scout/*.go data/tx.go data/transaction/*.go
 //go:embed database/*.go orm/*.go logger/*.go macroable/*.go serializer/*.go stringable/*.go validation/*.go resource/*.go

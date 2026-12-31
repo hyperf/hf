@@ -22,6 +22,7 @@ import (
 	"github.com/hyperf/hf"
 	"github.com/hyperf/hf/config"
 	"github.com/hyperf/hf/internal/compiler"
+	"golang.org/x/mod/module"
 )
 
 // version is set by the distribution build. go install records the module
@@ -315,95 +316,140 @@ var registryTemplate string
 
 var validName = regexp.MustCompile("^[a-z][a-z0-9_]{0,62}$")
 
-func makeModule(args []string) error {
-	patch := len(args) >= 2 && args[0] == "request" && args[1] == "--patch"
-	if patch {
-		args = append([]string{"request"}, args[2:]...)
+func reservedModuleName(name string) bool {
+	return token.Lookup(name).IsKeyword() || name == "main" || name == "internal" || name == "vendor" || name == "testdata"
+}
+
+type moduleScaffold struct {
+	kind, root, pkg, source, note string
+	patch                         bool
+}
+
+func planModule(args []string) (*moduleScaffold, error) {
+	if len(args) < 2 {
+		return nil, errors.New(usage)
 	}
-	if len(args) < 2 || len(args) > 3 {
-		return errors.New(usage)
+	kind, args := args[0], args[1:]
+	var patch bool
+	var pkg string
+	for len(args) > 0 && strings.HasPrefix(args[0], "--") {
+		switch {
+		case args[0] == "--patch" && kind == "request" && !patch:
+			patch, args = true, args[1:]
+		case args[0] == "--pkg":
+			if len(args) < 2 || pkg != "" {
+				return nil, errors.New("use --pkg PACKAGE once before the business name")
+			}
+			pkg, args = args[1], args[2:]
+			if !validName.MatchString(pkg) || reservedModuleName(pkg) || pkg == "init" || module.CheckImportPath(pkg) != nil {
+				return nil, fmt.Errorf("invalid --pkg %q: choose an importable lowercase Go package name", pkg)
+			}
+		default:
+			return nil, fmt.Errorf("unexpected option %q for make %q", args[0], kind)
+		}
 	}
-	kind, name := args[0], args[1]
+	if len(args) < 1 || len(args) > 2 {
+		return nil, errors.New(usage)
+	}
+	name := args[0]
 	// A command path is one quoted argument so the optional DIR remains
 	// unambiguous. Validate each word before deriving its Go package name.
 	words := []string{name}
 	if kind == "command" {
 		words = strings.Split(name, " ")
 	}
-	if token.Lookup(name).IsKeyword() || name == "main" || name == "internal" || name == "vendor" || name == "testdata" || words[0] == "serve" {
-		return fmt.Errorf("invalid module name %q", name)
+	if reservedModuleName(name) || words[0] == "serve" {
+		return nil, fmt.Errorf("invalid module name %q", name)
 	}
 	for _, word := range words {
 		if !validName.MatchString(word) {
-			return fmt.Errorf("invalid module name %q", name)
+			return nil, fmt.Errorf("invalid module name %q", name)
 		}
 	}
 	dir := "."
-	if len(args) == 3 {
-		dir = args[2]
-		if kind == "request" && dir == "--patch" {
-			return errors.New(usage)
+	if len(args) == 2 {
+		dir = args[1]
+		if dir == "--pkg" || (kind == "request" && dir == "--patch") {
+			return nil, errors.New(usage)
 		}
 	}
 	root := appRoot(dir)
 	modules := filepath.Join(root, "modules")
 	if fi, err := os.Lstat(modules); err != nil || !fi.IsDir() {
-		return fmt.Errorf("expected a modules directory in %s", root)
+		return nil, fmt.Errorf("expected a modules directory in %s", root)
 	}
 	var tmpl, note string
-	pkg := name
+	if pkg == "" {
+		pkg = name
+		if kind != "module" && kind != "api" {
+			pkg = kind + "_" + strings.Join(words, "_")
+		}
+	}
 	switch kind {
 	case "service":
 		if strings.Contains(name, "__") || strings.HasSuffix(name, "_") {
-			return fmt.Errorf("service %q requires a snake_case configuration key", name)
+			return nil, fmt.Errorf("service %q requires a snake_case configuration key", name)
 		}
-		pkg, tmpl, note = "service_"+name, serviceTemplate, "POST /services/"+name+", RPC /"+name+"/run, service "+name+" TEXT, job "+name+" ID TEXT"
+		tmpl, note = serviceTemplate, "POST /services/"+name+", RPC /"+name+"/run, service "+name+" TEXT, job "+name+" ID TEXT"
 	case "component":
 		if strings.Contains(name, "__") || strings.HasSuffix(name, "_") {
 			plan, err := compiler.Generate(root, true)
 			if err != nil {
-				return err
+				return nil, err
 			}
 			if plan.UsesProfile() {
-				return fmt.Errorf("component %q requires a snake_case configuration key", name)
+				return nil, fmt.Errorf("component %q requires a snake_case configuration key", name)
 			}
 		}
-		pkg, tmpl, note = "component_"+name, componentTemplate, "GET /components/"+name+"/{value}, component "+name+" VALUE"
+		tmpl, note = componentTemplate, "GET /components/"+name+"/{value}, component "+name+" VALUE"
 	case "module":
 		tmpl, note = moduleTemplate, fmt.Sprintf("GET /%s, command %s", name, name)
 	case "api":
 		tmpl, note = apiTemplate, fmt.Sprintf("/%s/v1, set HF_API_READER and HF_API_WRITER to enable access", name)
 	case "rpc":
-		pkg, tmpl, note = kind+"_"+name, rpcTemplate, "/"+name+"/echo, rpc "+name+" ENDPOINT TEXT"
+		tmpl, note = rpcTemplate, "/"+name+"/echo, rpc "+name+" ENDPOINT TEXT"
 	case "job":
-		pkg, tmpl, note = kind+"_"+name, jobTemplate, "job "+name+" ID TEXT"
+		tmpl, note = jobTemplate, "job "+name+" ID TEXT"
 	case "consumer":
-		pkg, tmpl, note = kind+"_"+name, consumerTemplate, "consume "+name+" MESSAGE"
+		tmpl, note = consumerTemplate, "consume "+name+" MESSAGE"
 	case "command":
-		pkg = kind + "_" + strings.Join(words, "_")
-		tmpl, note = strings.ReplaceAll(commandTemplate, "{{package}}", pkg), name+" TEXT"
+		tmpl, note = commandTemplate, name+" TEXT"
 	case "middleware":
-		pkg, tmpl, note = kind+"_"+name, middlewareTemplate, "attach Wrap to a web.Route"
+		tmpl, note = middlewareTemplate, "attach Wrap to a web.Route"
 	case "listener":
-		pkg, tmpl, note = kind+"_"+name, listenerTemplate, "Handle subscribes to *Event"
+		tmpl, note = listenerTemplate, "Handle subscribes to *Event"
 	case "request":
-		pkg, tmpl, note = kind+"_"+name, requestTemplate, "call Bind with a request and an authorization policy"
+		tmpl, note = requestTemplate, "call Bind with a request and an authorization policy"
 		if patch {
 			tmpl, note = patchRequestTemplate, "call Bind with an authorization policy and use Get for PATCH fields"
 		}
 	case "aspect":
-		pkg, tmpl, note = kind+"_"+name, aspectTemplate, "Service.Process wraps the private method with Normalize"
+		tmpl, note = aspectTemplate, "Service.Process wraps the private method with Normalize"
 	default:
-		return errors.New(usage)
+		return nil, errors.New(usage)
 	}
-	entry, err := createModule(modules, pkg, strings.ReplaceAll(tmpl, "{{name}}", name))
+	source := strings.NewReplacer("{{package}}", pkg, "{{name}}", name).Replace(tmpl)
+	return &moduleScaffold{kind: kind, root: root, pkg: pkg, source: source, note: note, patch: patch}, nil
+}
+
+func makeModule(args []string) error {
+	plan, err := planModule(args)
+	if err != nil {
+		return err
+	}
+	kind, root, pkg := plan.kind, plan.root, plan.pkg
+	modules := filepath.Join(root, "modules")
+	entry, err := createModule(modules, pkg, plan.source)
+	if errors.Is(err, os.ErrExist) {
+		return fmt.Errorf("%w: choose another package with --pkg PACKAGE before the business name", err)
+	}
 	if err != nil {
 		return err
 	}
 
 	// A newer CLI can target a pinned runtime that predates web.Optional.
 	// Compile the request against that runtime before changing the assembly.
-	if patch {
+	if plan.patch {
 		if _, err := goOutput(root, "build", "-mod=readonly", "-buildvcs=false", "./modules/"+pkg); err != nil {
 			return errors.Join(fmt.Errorf("PATCH requests require web.Optional and web.Bind: %w", err), entry.rollback())
 		}
@@ -433,6 +479,13 @@ func makeModule(args []string) error {
 				created = append(created, provider)
 				continue
 			}
+			if errors.Is(createErr, os.ErrExist) {
+				if pkg == shared {
+					createErr = fmt.Errorf("%w: shared provider needs this directory, choose another package with --pkg PACKAGE", createErr)
+				} else {
+					createErr = fmt.Errorf("%w: provide %s or free the shared provider directory", createErr, missing.Type)
+				}
+			}
 			err = errors.Join(err, createErr)
 		}
 		for i := len(created) - 1; i >= 0; i-- {
@@ -447,7 +500,7 @@ func makeModule(args []string) error {
 		}
 		fmt.Printf("created %s (shared %s)\n", file.path, typ)
 	}
-	fmt.Printf("created %s (%s)\n", entry.path, note)
+	fmt.Printf("created %s (%s)\n", entry.path, plan.note)
 	return nil
 }
 

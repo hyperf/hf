@@ -9,6 +9,8 @@ Register an HF application command with help and explicit argument passthrough.
 1. 从 `hf make command 'report daily'` 看多词声明 `//hyperf:command report daily` 和处理函数，按业务替换输出、用法与参数检查。对账命令默认先读，真正写入前定义操作 ID 和重跑约束。用 `hf list --app`、`hf help --app report daily --dir .` 静态核对。
 2. `hf run report daily hello` 从源码编译执行，`hf report daily` 不会分发到应用。用新版 `hf build .` 交付，检查 `./dist/app list --json`、`./dist/app serve -h` 和 `./dist/app help report daily`。帮助早于 main，包级初始化仍可能运行，避免在 init 连库。
 
+`order show` 与 `order_show` 默认都使用 `modules/command_order_show`。前者已有时，核对 `hf help make command` 支持 `--pkg` 后，用 `hf make command --pkg orderquery order_show`。分别执行两个命令验证分发。仅更换包名不能解决重复的业务命令。
+
 ## 核验
 
 在目标版本运行 `hf help make command`，核对命令骨架接受的名称与目录。

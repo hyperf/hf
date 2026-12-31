@@ -59,6 +59,8 @@ A request to `/healthz` should return `ok`. Press `Ctrl+C` in the first terminal
 
 To rebuild, use [`hf build --force`](https://github.com/hyperf/hf-docs/blob/main/quick-start/cli.md#覆盖构建) to replace the existing build once it passes validation. To keep the previous build, move `dist/` elsewhere first.
 
+Use [`hf make service --pkg billingapi billing`](https://github.com/hyperf/hf-docs/blob/main/quick-start/cli.md#单独指定生成包名) to choose a Go package name independently of the service name. See the [package guide](https://github.com/hyperf/hf-docs/blob/main/api/go/README.md#选择应用入口) for OpenAPI, counters and HTTP servers.
+
 ## AI coding assistant
 
 [hf-assistant](skills/hf-assistant/SKILL.md) helps you develop, debug, and test HF applications using your project’s conventions. It covers [48 topics and 5 offline examples](skills/hf-assistant/references/). For example, try this prompt in Codex.

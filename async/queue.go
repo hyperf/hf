@@ -1,6 +1,10 @@
-// Package async is a bounded Hyperf Redis queue interoperability prototype.
-// Only the order.changed v1 contract is accepted. Native serialized PHP jobs
-// must stay on their own channel.
+// Package async implements the order.changed v1 interoperability example
+// with PHP Hyperf. It uses the example's MySQL tables and a fixed Redis
+// keyspace. Importing async also registers the example's MySQL driver.
+// Keep serialized PHP jobs on their own channel.
+//
+// For application jobs use [github.com/hyperf/hf/queue]. For delayed jobs
+// with Redis-backed state see [github.com/hyperf/hf/queue/reliable].
 package async
 
 import (
@@ -71,6 +75,8 @@ func Decode(buf string) (Event, error) {
 	return v, nil
 }
 
+// Queue borrows the order fixture's database and Redis client. Its delivery
+// format and acknowledgement protocol are specific to this example.
 type Queue struct {
 	DB *sql.DB
 	R  *redis.Client

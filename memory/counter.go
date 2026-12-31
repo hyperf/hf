@@ -1,5 +1,6 @@
 // Package memory makes the scope of counters explicit. A Local has one
 // process's lifetime. Shared delegates atomic increments to a Redis server.
+// New callers can use [github.com/hyperf/hf/counter] with the same types.
 package memory
 
 import (

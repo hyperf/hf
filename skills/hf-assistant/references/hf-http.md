@@ -14,6 +14,8 @@ Build HF HTTP routes, groups and reverse links.
 
 4. 受管服务读取时限含正文，写入时限从读完请求头起算。长上传同时调整两项，流式响应宜使用单独监听器并显式管理写入时限。用真实连接检查断开与清理，`httptest.ResponseRecorder` 无法验证网络期限。
 
+应用生命周期由 `kernel` 管理。若需自行托管 HTTP 监听器，先查 `go doc github.com/hyperf/hf/httpserver.Serve`。旧版 `application.Serve` 继续可用，避免对同一监听器重复启动。
+
 ## 核验
 
 在目标版本运行 `go doc github.com/hyperf/hf/web.Router.URL`，核对命名、路径参数和查询串分别需要的类型。

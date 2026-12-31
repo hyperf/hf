@@ -2,9 +2,13 @@ package poolguard
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
 	"net"
 	"os"
+	"reflect"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -35,6 +39,30 @@ func TestLabGuard(t *testing.T) {
 func TestTenantGuard(t *testing.T) {
 	if err := WithTenant(context.Background(), nil, "", nil); err == nil {
 		t.Fatal("expected invalid tenant scope")
+	}
+}
+
+func TestLegacySession(t *testing.T) {
+	// Existing clients can use the named interface as a DI key and open
+	// the MySQL driver that the probe has always registered.
+	if got := reflect.TypeFor[Session]().PkgPath(); got != "github.com/hyperf/hf/poolguard" {
+		t.Fatalf("legacy Session moved to %s", got)
+	}
+	if !slices.Contains(sql.Drivers(), "mysql") {
+		t.Fatal("missing legacy MySQL driver registration")
+	}
+	db, err := sql.Open("mysql", "m3@tcp(127.0.0.1:13306)/m3test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := WithTenant(ctx, db, "shop", nil); err == nil || errors.Is(err, context.Canceled) {
+		t.Fatalf("nil callback must be rejected before checkout, got %v", err)
+	}
+	if err := WithTenant(ctx, db, "shop", func(Session) error { return nil }); !errors.Is(err, context.Canceled) {
+		t.Fatalf("valid callback should reach checkout, got %v", err)
 	}
 }
 

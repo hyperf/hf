@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hyperf/hf/application"
+	"github.com/hyperf/hf/httpserver"
 	"github.com/hyperf/hf/socketio"
 	ws "github.com/hyperf/hf/websocket"
 )
@@ -74,7 +74,7 @@ func serveOrders(ctx context.Context, ln net.Listener, p *Portal) error {
 	mux := http.NewServeMux()
 	mux.Handle("/ws", stream)
 	mux.Handle("/socket.io/", rooms)
-	return application.Serve(ctx, ln, upgradeRoutes{mux, stream, rooms}, nil, 3*time.Second)
+	return httpserver.Serve(ctx, ln, upgradeRoutes{mux, stream, rooms}, nil, 3*time.Second)
 }
 
 type upgradeRoutes struct {

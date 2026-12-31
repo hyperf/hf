@@ -53,15 +53,15 @@ func TestPatchRequestGenerator(t *testing.T) {
 	must(err)
 	must(os.WriteFile(optional, bytes.ReplaceAll(code, []byte("Optional"), []byte("privateOptional")), 0600))
 	must(run([]string{"make", "request", "note", root}))
-	args := []string{"make", "request", "--patch", "edit", root}
 	before = discoverySnapshot(t, root)
-	if err := run(args); err == nil || !strings.Contains(err.Error(), "web.Optional") {
+	if err := run([]string{"make", "request", "--patch", "--pkg", "edits", "edit", root}); err == nil || !strings.Contains(err.Error(), "web.Optional") {
 		t.Fatalf("missing dependency diagnostic: %v", err)
 	}
-	if _, err := os.Lstat(filepath.Join(root, "modules", "request_edit")); !os.IsNotExist(err) || !maps.Equal(before, discoverySnapshot(t, root)) {
+	if _, err := os.Lstat(filepath.Join(root, "modules", "edits")); !os.IsNotExist(err) || !maps.Equal(before, discoverySnapshot(t, root)) {
 		t.Fatal("unsupported runtime changed the project")
 	}
 	must(os.WriteFile(optional, code, 0600))
+	args := []string{"make", "request", "--patch", "edit", root}
 	must(run(args))
 	before = discoverySnapshot(t, root)
 	for _, duplicate := range [][]string{args, {"make", "request", "edit", root}, {"make", "request", "--patch", "note", root}} {

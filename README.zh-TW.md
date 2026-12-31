@@ -57,6 +57,8 @@ curl -fsS http://127.0.0.1:9501/
 
 重新建置時，可用 [`hf build --force`](https://github.com/hyperf/hf-docs/blob/main/quick-start/cli.md#覆盖构建) 覆寫通過驗證的舊版建置產物。如需保留舊版本，請先將 `dist/` 移到其他位置。
 
+需要自訂 Go 套件名稱時，可用 [`hf make service --pkg billingapi billing`](https://github.com/hyperf/hf-docs/blob/main/quick-start/cli.md#单独指定生成包名) 保留原服務名稱。要查詢 OpenAPI、計數器或 HTTP 服務的用法，請參閱[依用途選擇套件](https://github.com/hyperf/hf-docs/blob/main/api/go/README.md#选择应用入口)。
+
 ## AI 程式設計助手
 
 [hf-assistant](skills/hf-assistant/SKILL.md) 會依照專案慣例，協助你開發、除錯及測試 HF 應用程式，提供 [48 個主題和 5 個離線範例](skills/hf-assistant/references/)。例如，你可以在 Codex 中輸入 `$hf-assistant 請參考現有的訂單模組，實作退款 API，並補上交易回滾測試`。
