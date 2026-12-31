@@ -203,8 +203,11 @@ PYTHON
     "$hf" check .
     go mod edit -dropreplace="$module" -require="$module@$version"
     go mod download "$module"
-    # Migrate the archived example's source before compiling with the new module.
-    sed -i 's|"github.com/hyperf/hf/serializer"|hfjson "github.com/hyperf/hf/codec/json"|;s/serializer\.Encode(/hfjson.Encode(/g' modules/transport/ledger.go
+    # Only some archived examples include a ledger. Migrate its source
+    # after switching modules, leaving the original copy for rollback.
+    if [[ -f modules/transport/ledger.go ]]; then
+        sed -i 's|"github.com/hyperf/hf/serializer"|hfjson "github.com/hyperf/hf/codec/json"|;s/serializer[.]Encode(/hfjson.Encode(/g' modules/transport/ledger.go
+    fi
     "$hf" generate .
     go test -mod=readonly -race -count=1 ./...
     if [[ ${HF_UPGRADE_FROM:-} == M23 || ${HF_UPGRADE_FROM:-} == M24 ]]; then
