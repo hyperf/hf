@@ -1,11 +1,47 @@
-// Package macro provides application-local registries of typed extensions.
+// Package macro binds typed extension functions within one application.
 package macro
 
-import "github.com/hyperf/hf/macroable"
+import (
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+)
 
-// ErrMissing identifies a call to an unregistered extension.
-var ErrMissing = macroable.ErrMissing
+var ErrMissing = errors.New("macro: unknown macro")
 
-// Registry binds names to functions with receiver T, argument A and result R.
-// Its zero value is ready for use. Share a pointer once registration starts.
-type Registry[T, A, R any] = macroable.Registry[T, A, R]
+// Registry's zero value is ready for use. T is the explicit receiver,
+// A is an argument or argument struct, and R is the result.
+type Registry[T, A, R any] struct {
+	mu    sync.RWMutex
+	funcs map[string]func(T, A) (R, error)
+}
+
+// Register replaces an existing entry. Calls already in flight keep the old function.
+func (r *Registry[T, A, R]) Register(name string, fn func(T, A) (R, error)) error {
+	if strings.TrimSpace(name) == "" || fn == nil {
+		return errors.New("macro: missing name or function")
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.funcs == nil {
+		r.funcs = make(map[string]func(T, A) (R, error))
+	}
+	r.funcs[name] = fn
+	return nil
+}
+func (r *Registry[T, A, R]) Has(name string) bool {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.funcs[name] != nil
+}
+func (r *Registry[T, A, R]) Call(name string, receiver T, arg A) (R, error) {
+	r.mu.RLock()
+	fn := r.funcs[name]
+	r.mu.RUnlock()
+	if fn == nil {
+		var zero R
+		return zero, fmt.Errorf("%w: %s", ErrMissing, name)
+	}
+	return fn(receiver, arg)
+}

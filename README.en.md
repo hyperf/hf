@@ -59,7 +59,7 @@ A request to `/healthz` should return `ok`. Press `Ctrl+C` in the first terminal
 
 To rebuild, use [`hf build --force`](https://github.com/hyperf/hf-docs/blob/main/quick-start/cli.md#覆盖构建) to replace the existing build once it passes validation. To keep the previous build, move `dist/` elsewhere first.
 
-Use [`hf make service --pkg billingapi billing`](https://github.com/hyperf/hf-docs/blob/main/quick-start/cli.md#单独指定生成包名) to choose a Go package name independently of the service name. See the [package guide](https://github.com/hyperf/hf-docs/blob/main/api/go/README.md#选择应用入口) for HTTP listeners, JSON encoding and decoding, Blade templates, RPC frames, Redis jobs and typed extensions.
+Use [`hf make service --pkg billingapi billing`](https://github.com/hyperf/hf-docs/blob/main/quick-start/cli.md#单独指定生成包名) to choose a Go package name independently of the service name. The main branch removes eight import paths. Check the [package migration table](https://github.com/hyperf/hf-docs/blob/main/api/go/README.md#迁移已更名的包) before upgrading.
 
 ## AI coding assistant
 

@@ -7,7 +7,7 @@ import (
 )
 
 // Partitions serializes synchronous deliveries per partition in one process.
-// Assign each index its own driver, broker destination and reliable queue
+// Assign each index its own driver, broker destination and Redis job queue
 // prefix. Use the same key and partition count across restarts. This is not
 // distributed exclusion or a substitute for transactional receipts.
 type Partitions struct{ gates []chan struct{} }

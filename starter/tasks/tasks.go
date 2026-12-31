@@ -1,4 +1,4 @@
-// Package tasks integrates the starter's string jobs with the reliable queue,
+// Package tasks integrates the starter's string jobs with the Redis job queue,
 // Redis Streams, distributed cron slots and trace propagation.
 package tasks
 

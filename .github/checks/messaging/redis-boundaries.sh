@@ -20,7 +20,7 @@ run() {
 go version
 case "${1:-core}" in
   core)
-    gofmt -d cache/{cache,refresh,refresh_test}.go queue/redisstream/{redis,redis_test,sentinel_test}.go queue/reliable/receipt_test.go | tee "$log"
+    gofmt -d cache/{cache,refresh,refresh_test}.go queue/redisstream/{redis,redis_test,sentinel_test}.go queue/redisjob/receipt_test.go | tee "$log"
     test ! -s "$log"
     run 3 cache TestM23RefreshInputs
     ;;
@@ -57,7 +57,7 @@ EOF
       done
     done
     run 3 cache TestM23RefreshRedis
-    run 3 queue/reliable TestM23LostReceipts
+    run 3 queue/redisjob TestM23LostReceipts
     export M23_SWITCH=1
     run 1 queue/redisstream TestM23Sentinel
     ;;

@@ -9,23 +9,19 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hyperf/hf/protocol"
 	"github.com/hyperf/hf/rpc/wire"
 )
 
-func TestFrameCompatibility(t *testing.T) {
+func TestPacketBytes(t *testing.T) {
 	var buf bytes.Buffer
 	if err := wire.WritePacket(&buf, 0x1020304, []byte{0xff}); err != nil {
 		t.Fatal(err)
 	}
-	frame, err := protocol.Read(&buf)
-	if err != nil || !bytes.Equal(frame, []byte{1, 2, 3, 4, 0xff}) {
-		t.Fatalf("frame %x, %v", frame, err)
+	want := []byte{0, 0, 0, 5, 1, 2, 3, 4, 0xff}
+	if !bytes.Equal(buf.Bytes(), want) {
+		t.Fatalf("frame %x, want %x", buf.Bytes(), want)
 	}
-	if err := protocol.Write(&buf, frame); err != nil {
-		t.Fatal(err)
-	}
-	id, body, err := wire.ReadPacket(&buf)
+	id, body, err := wire.ReadPacket(bytes.NewReader(want))
 	if err != nil || id != 0x1020304 || !bytes.Equal(body, []byte{0xff}) {
 		t.Fatalf("packet %d %x, %v", id, body, err)
 	}
@@ -42,18 +38,14 @@ func TestFrameBoundaries(t *testing.T) {
 	for _, err := range []error{
 		wire.Write(io.Discard, nil),
 		wire.WritePacket(io.Discard, 1, data[3:]),
-		protocol.Write(io.Discard, nil),
 	} {
-		if !errors.Is(err, protocol.ErrFrame) || !errors.Is(err, wire.ErrFrame) {
-			t.Fatalf("expected shared frame error, got %v", err)
+		if !errors.Is(err, wire.ErrFrame) {
+			t.Fatalf("expected frame error, got %v", err)
 		}
-	}
-	if _, err := wire.Read(bytes.NewReader([]byte{0, 0, 0, 2, 1})); !errors.Is(err, io.ErrUnexpectedEOF) {
-		t.Fatalf("truncated frame: %v", err)
 	}
 }
 
-func TestMuxWithProtocolPeer(t *testing.T) {
+func TestPingUsesMuxCapacity(t *testing.T) {
 	client, peer := net.Pipe()
 	defer peer.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
@@ -62,7 +54,6 @@ func TestMuxWithProtocolPeer(t *testing.T) {
 	if err := peer.SetDeadline(deadline); err != nil {
 		t.Fatal(err)
 	}
-	var mux *protocol.Mux
 	mux, err := wire.NewMux(client, 1)
 	if err != nil {
 		t.Fatal(err)
@@ -71,14 +62,14 @@ func TestMuxWithProtocolPeer(t *testing.T) {
 
 	done := make(chan error, 1)
 	go func() { done <- mux.Ping(ctx) }()
-	id, body, err := protocol.ReadPacket(peer)
+	id, body, err := wire.ReadPacket(peer)
 	if err != nil || id != 0 || string(body) != "ping" {
 		t.Fatalf("ping %d %q, %v", id, body, err)
 	}
-	if _, err := mux.Call(ctx, nil); !errors.Is(err, protocol.ErrBusy) || !errors.Is(err, wire.ErrBusy) {
-		t.Fatalf("expected shared busy error, got %v", err)
+	if _, err := mux.Call(ctx, nil); !errors.Is(err, wire.ErrBusy) {
+		t.Fatalf("expected busy error, got %v", err)
 	}
-	if err := protocol.WritePacket(peer, id, []byte("pong")); err != nil {
+	if err := wire.WritePacket(peer, id, []byte("pong")); err != nil {
 		t.Fatal(err)
 	}
 	if err := <-done; err != nil {

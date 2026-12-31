@@ -13,7 +13,7 @@ export GORACE=atexit_sleep_ms=0
 unset HF_RPC_NODES HF_RPC_CONSUL HF_RPC_ETCD HF_RPC_NACOS HF_RPC_DEBUG HF_AUDIT_JOBS HF_AUDIT_FAIL HF_JOB_DRIVER HF_JOB_RULE HF_JOB_ENDPOINT M3_INJECT HF_PORTAL_TENANT M6_ES_URL M6_OBJECT_URLS M6_SHOP
 go run ./cmd/bridge init
 M4_LIVE=1 M3_LIVE=1 go test -race -count=1 -v ./async ./data
-M4B_LIVE=1 go test -race -count=1 -v ./queue/outbox ./queue/redisstream ./memory ./schedule
+M4B_LIVE=1 go test -race -count=1 -v ./queue/outbox ./queue/redisstream ./counter ./schedule
 bin=$(mktemp -d)
 trap 'rm -rf -- "$bin"' EXIT
 go build -race -o "$bin/shop" ./cmd/shop

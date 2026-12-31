@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hyperf/hf/protocol"
+	"github.com/hyperf/hf/rpc/wire"
 	"github.com/hyperf/hf/telemetry"
 )
 
@@ -110,12 +110,12 @@ func TestHyperfTCPDrain(t *testing.T) {
 			ID, Method string
 			Context    telemetry.Meta
 		}
-		body, err := protocol.Read(&conn.requests)
+		body, err := wire.Read(&conn.requests)
 		if err != nil || json.Unmarshal(body, &request) != nil || request.Method != method || request.ID == "" || seen[request.ID] || request.Context.RequestID != id {
 			t.Fatalf("request %s: %s (%v)", id, body, err)
 		}
 		seen[request.ID] = true
-		body, err = protocol.Read(&conn.replies)
+		body, err = wire.Read(&conn.replies)
 		if err != nil {
 			t.Fatal(err)
 		}

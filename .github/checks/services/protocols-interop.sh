@@ -49,7 +49,7 @@ check_direction() {
 }
 status=0
 check_direction ./rpc TestHyperfMultiplexClient || status=1
-check_direction ./protocol TestHyperfMultiplexServer || status=1
+check_direction ./rpc/wire TestHyperfMultiplexServer || status=1
 if (( status != 0 )) || [[ ${1:-} == multiplex ]]; then
     exit "$status"
 fi

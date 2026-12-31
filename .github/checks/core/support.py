@@ -12,8 +12,8 @@ SUPPORT = ROOT / "internal/acceptance/testdata/support.psv"
 LIVE = {
     "cache:TestLiveCacheLeaseAndFill", "data:TestM37CommitReplyMySQL",
     "modelcache:TestM37InvalidationRecovery", "orm:TestM22SaveMySQL",
-    "queue/redisstream:TestLiveExclusiveAck", "queue/reliable:TestLiveJobCrash",
-    "queue/reliable:TestM49ExternalEffect",
+    "queue/redisstream:TestLiveExclusiveAck", "queue/redisjob:TestLiveJobCrash",
+    "queue/redisjob:TestM49ExternalEffect",
 }
 SEPARATE = {
     "database:TestLiveReplica", "validation:TestM19HyperfValidation",
@@ -22,8 +22,8 @@ SEPARATE = {
 SUBTESTS = {
     "data:TestM37CommitOutcomes": "commit_lost rejected rollback_lost observer_failed",
     "kernel:TestM36ShutdownHTTP": "drain timeout",
-    "queue/reliable:TestLiveJobCrash": "recover exhausted",
-    "queue/reliable:TestM49ExternalEffect": "keyed unprotected",
+    "queue/redisjob:TestLiveJobCrash": "recover exhausted",
+    "queue/redisjob:TestM49ExternalEffect": "keyed unprotected",
     "web:TestM21CommittedResponse": "write short panic mapped",
     "web:TestM21HTTPValidation": "integer boolean condition null spaces",
     "web:TestM21InterruptedUpload": "disconnect shutdown",

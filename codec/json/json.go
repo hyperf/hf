@@ -19,7 +19,7 @@ func Encode(value any) ([]byte, error) { return json.Marshal(value) }
 func Decode[T any](data []byte) (T, error) {
 	var value, zero T
 	if !utf8.Valid(data) {
-		return zero, errors.New("serializer: invalid UTF-8")
+		return zero, errors.New("json: invalid UTF-8")
 	}
 	d := json.NewDecoder(bytes.NewReader(data))
 	d.UseNumber()
@@ -28,7 +28,7 @@ func Decode[T any](data []byte) (T, error) {
 		return zero, err
 	}
 	if err := d.Decode(new(any)); err != io.EOF {
-		return zero, errors.New("serializer: expected one JSON value")
+		return zero, errors.New("json: expected one JSON value")
 	}
 	return value, nil
 }

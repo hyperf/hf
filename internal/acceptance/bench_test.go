@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hyperf/hf/application"
 	"github.com/hyperf/hf/di"
+	"github.com/hyperf/hf/httpserver"
 	"github.com/hyperf/hf/kernel"
 )
 
@@ -89,7 +89,7 @@ func BenchmarkLoopback(b *testing.B) {
 	}
 	ctx, cancel := context.WithCancel(b.Context())
 	done := make(chan error, 1)
-	go func() { done <- application.Serve(ctx, ln, a.HTTP, nil, 10*time.Second) }()
+	go func() { done <- httpserver.Serve(ctx, ln, a.HTTP, nil, 10*time.Second) }()
 	defer func() {
 		cancel()
 		if err := <-done; err != nil {

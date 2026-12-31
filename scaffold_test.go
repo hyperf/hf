@@ -59,15 +59,10 @@ func TestRuntimePackageLayout(t *testing.T) {
 	}
 }
 
-// A pinned runtime can predate queue/redisjob. Only the bundled runtime
-// guarantees the new import, while both expose the same Queue type.
 func TestStarterJobImports(t *testing.T) {
-	for _, tc := range []struct{ version, want, absent string }{
-		{"", "redisjob", "reliable"},
-		{"v0.1.0", "reliable", "redisjob"},
-	} {
+	for _, version := range []string{"", "v0.1.0"} {
 		root := filepath.Join(t.TempDir(), "demo")
-		opts := ProjectOptions{Preset: "minimal", With: []string{"queue"}, Version: tc.version}
+		opts := ProjectOptions{Preset: "minimal", With: []string{"queue"}, Version: version}
 		if err := CreateProject(root, "example.org/demo", opts); err != nil {
 			t.Fatal(err)
 		}
@@ -75,9 +70,8 @@ func TestStarterJobImports(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		prefix := Framework + "/queue/"
-		if !strings.Contains(string(source), prefix+tc.want) || strings.Contains(string(source), prefix+tc.absent) {
-			t.Errorf("version %q: expected import %s", tc.version, prefix+tc.want)
+		if !strings.Contains(string(source), Framework+"/queue/redisjob") {
+			t.Errorf("version %q: missing redisjob import", version)
 		}
 	}
 }
@@ -168,15 +162,15 @@ func TestM16StarterSelection(t *testing.T) {
 			t.Fatal(err)
 		}
 		for path, want := range map[string]bool{
-			"framework/starter/catalog": st.ORM, "framework/queue/reliable/transition.lua": st.Queue,
+			"framework/starter/catalog": st.ORM, "framework/queue/redisjob/transition.lua": st.Queue,
 			"framework/queue/rabbit": st.Rabbit, "modules/app/rabbit.go": st.Rabbit,
-			"framework/macro": true, "framework/macroable": true,
+			"framework/macro":          true,
 			"framework/queue/redisjob": st.Queue,
-			"framework/codec/json":     true, "framework/serializer": true,
-			"framework/view/blade": true, "framework/viewengine": true,
-			"framework/rpc/wire": true, "framework/protocol": true,
-			"framework/openapi": true, "framework/httpserver": true,
-			"framework/counter": st.Redis(), "framework/memory": st.Redis(),
+			"framework/codec/json":     true,
+			"framework/view/blade":     true,
+			"framework/rpc/wire":       true,
+			"framework/openapi":        true, "framework/httpserver": true,
+			"framework/counter":                st.Redis(),
 			"framework/poolguard/mysqlsession": true,
 			"framework/cache":                  st.Cache, "framework/schedule": st.Schedule,
 			"modules/app/rpc.go": st.RPC, "modules/app/redis.go": st.Redis(), "modules/orders": false,

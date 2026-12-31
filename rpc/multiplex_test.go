@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/hyperf/hf/invocation"
-	"github.com/hyperf/hf/protocol"
+	"github.com/hyperf/hf/rpc/wire"
 )
 
 func multiplexConn(t *testing.T, s *MultiplexServer, limit int) (net.Conn, context.CancelFunc) {
@@ -51,14 +51,14 @@ func multiplexConn(t *testing.T, s *MultiplexServer, limit int) (net.Conn, conte
 
 func sendPacket(t *testing.T, conn net.Conn, channel uint32, body string) {
 	t.Helper()
-	if err := protocol.WritePacket(conn, channel, []byte(body)); err != nil {
+	if err := wire.WritePacket(conn, channel, []byte(body)); err != nil {
 		t.Fatal(err)
 	}
 }
 
 func wantPacket(t *testing.T, conn net.Conn, channel uint32, want string) {
 	t.Helper()
-	id, got, err := protocol.ReadPacket(conn)
+	id, got, err := wire.ReadPacket(conn)
 	if err != nil || id != channel || string(got) != want {
 		t.Fatalf("channel %d body %.512s err %v, want channel %d body %s", id, got, err, channel, want)
 	}
@@ -127,7 +127,7 @@ func TestMultiplexServer(t *testing.T) {
 		t.Fatal("slow call not started")
 	}
 	var frame bytes.Buffer
-	if err := protocol.WritePacket(&frame, 7, []byte(`{"id":"req-1","path":"/example/echo","data":["hello"],"extra":[],"context":{"key":"value"}}`)); err != nil {
+	if err := wire.WritePacket(&frame, 7, []byte(`{"id":"req-1","path":"/example/echo","data":["hello"],"extra":[],"context":{"key":"value"}}`)); err != nil {
 		t.Fatal(err)
 	}
 	for _, b := range frame.Bytes() {
@@ -293,7 +293,7 @@ func TestMultiplexConcurrentWrites(t *testing.T) {
 	wantPacket(t, conn, 0, "pong")
 	close(release)
 	for range count {
-		channel, body, err := protocol.ReadPacket(conn)
+		channel, body, err := wire.ReadPacket(conn)
 		if err != nil || want[channel] == "" || string(body) != want[channel] {
 			t.Fatalf("mixed or repeated reply on %d: %.128s %v", channel, body, err)
 		}
@@ -376,7 +376,7 @@ func TestMultiplexErrors(t *testing.T) {
 		{`{"id":"\udc00","path":"/test","data":[]}`, "null", InvalidRequest},
 	} {
 		sendPacket(t, conn, uint32(i+1), tc.input)
-		channel, body, err := protocol.ReadPacket(conn)
+		channel, body, err := wire.ReadPacket(conn)
 		var r struct {
 			ID, Result, Context json.RawMessage
 			Error               Error
@@ -430,7 +430,7 @@ func TestMultiplexCancellation(t *testing.T) {
 				drained = s.BeginDrain()
 				cancel()
 			case "oversize":
-				if _, err := conn.Write(binary.BigEndian.AppendUint32(nil, protocol.MaxFrame+1)); err != nil {
+				if _, err := conn.Write(binary.BigEndian.AppendUint32(nil, wire.MaxFrame+1)); err != nil {
 					t.Fatal(err)
 				}
 			case "invalid-heartbeat":

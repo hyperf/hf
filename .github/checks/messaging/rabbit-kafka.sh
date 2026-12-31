@@ -12,7 +12,7 @@ if [[ ${1:-} == m12 ]]; then
     : "${HF_M12_REDIS_ADDR:?use .github/checks/messaging/jobs-brokers.sh to supply disposable Redis}"
     target=${2:-all}
     case "$target" in rabbit|kafka|all) ;; *) exit 2 ;; esac
-    extra=(-p=1 -run '^Test(LiveTransport|LivePublisher|LivePublisherOptions|LiveMandatoryAndRecovery|LiveOffsetRecovery|InvalidConfig|ConfigAndCRC32)$' ./queue/reliable)
+    extra=(-p=1 -run '^Test(LiveTransport|LivePublisher|LivePublisherOptions|LiveMandatoryAndRecovery|LiveOffsetRecovery|InvalidConfig|ConfigAndCRC32)$' ./queue/redisjob)
 fi
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT

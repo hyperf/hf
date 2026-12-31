@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/hyperf/hf/queue"
-	"github.com/hyperf/hf/queue/reliable"
+	"github.com/hyperf/hf/queue/redisjob"
 	"github.com/hyperf/hf/telemetry"
 	"github.com/redis/go-redis/v9"
 )
@@ -146,7 +146,7 @@ func TestM16TasksLiveDelivery(t *testing.T) {
 	if err := sender.Publish(ctx, id, "other"); !errors.Is(err, ErrConflict) {
 		t.Fatalf("completed conflict: %v", err)
 	}
-	if _, err := sender.producer.Lookup(ctx, id); !errors.Is(err, reliable.ErrNotFound) {
+	if _, err := sender.producer.Lookup(ctx, id); !errors.Is(err, redisjob.ErrNotFound) {
 		t.Fatalf("recreated record: %v", err)
 	}
 	if v, err := sender.Result(ctx, id); v != value || err != nil {
@@ -184,7 +184,7 @@ func TestM16TasksLiveSchedule(t *testing.T) {
 			if _, err := a.producer.Lookup(ctx, id); err == nil {
 				awaitDone(t, a, id, "scheduled")
 				return
-			} else if !errors.Is(err, reliable.ErrNotFound) {
+			} else if !errors.Is(err, redisjob.ErrNotFound) {
 				t.Fatal(err)
 			}
 			if time.Since(next) < time.Second {

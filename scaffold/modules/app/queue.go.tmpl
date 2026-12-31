@@ -14,11 +14,7 @@ import (
 
 	"github.com/hyperf/hf/config"
 	"github.com/hyperf/hf/queue"
-[[if .Version]]
-	redisjob "github.com/hyperf/hf/queue/reliable"
-[[else]]
 	"github.com/hyperf/hf/queue/redisjob"
-[[end]]
 	"github.com/hyperf/hf/queue/redisstream"
 [[if .ORM]]
 	"github.com/hyperf/hf/starter/catalog"
@@ -168,7 +164,7 @@ func WorkJobs(ctx context.Context, args []string, registry *queue.Registry, driv
 }
 
 // The durable stream carries delivery tickets, never jobs publish envelopes.
-// The reliable queue, not the per-delivery worker, owns the retry budget.
+// The Redis job queue owns the retry budget across deliveries.
 //
 //hyperf:provide
 func DurableJobs(client *redis.Client, cfg *config.Repository, registry *queue.Registry) (*redisjob.Queue, func() error, error) {

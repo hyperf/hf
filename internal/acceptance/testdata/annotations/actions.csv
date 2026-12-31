@@ -5,4 +5,4 @@ P1,cache,PHP 的 Cacheable 能消除同键重复执行，HF 缓存需手动组�
 P1,async-queue,PHP 去掉注册后投递变成同步执行。HF 有 job 与发布 API，自动转换会改变事务和返回语义,优先提供生产者、处理者和事务 Outbox 的成对生成示例，显式标出幂等键,//hyperf:job 配合 queue.Publisher 或 outbox.Enqueue,高，消息版本和事务边界影响重放,不自动替换任意方法，不承诺外部副作用只执行一次,同键冲突、回滚、确认丢失、重复投递、处理者递归入队均有反例
 P1,rate-limit,保留限流参数但关闭注册时业务执行次数改变，HF 需显式组装治理策略,把限流、熔断、重试的生效次序和回退责任列入路由与 RPC 的检查示例,web.RateLimit 配合 governance.Policy.DoWithBackoff,中，重试次数、超时预算和指标会相互影响,不因声明存在自动重试非幂等请求,被拒绝时下游零执行，熔断半开探测受控，取消停止退避，明确 429 和 503 差异
 P2,crontab,PHP 方法可被调度器收集，HF 需显式建立任务与停止流程,先提供可生成的调度注册示例，记录时间区、抢占和清理参数,"schedule.NewSlotJob(cfg, retention, action)",中，须拥有启动、取消和等待责任,不自动拉起进程或启用共享 Redis,重复槽仅执行一次，跨时区和停机用例可复现
-P2,swagger,41 个 Attribute 中 37 个继承外部构造函数，默认值受依赖约束影响,先说明常用字段到显式 Operation 的映射并固定生成结果,"swagger.Generate(service, version, ops...)",中，两个依赖系列需分别审查,不整体复制 PHP 属性或把签名变化算作不兼容,相同路由参数、响应结构和必填字段独立比对，未支持项可定位
+P2,swagger,41 个 Attribute 中 37 个继承外部构造函数，默认值受依赖约束影响,先说明常用字段到显式 Operation 的映射并固定生成结果,"openapi.Generate(service, version, ops...)",中，两个依赖系列需分别审查,不整体复制 PHP 属性或把签名变化算作不兼容,相同路由参数、响应结构和必填字段独立比对，未支持项可定位

@@ -17,8 +17,8 @@ import (
 	"example.org/demo/wired"
 	"github.com/hyperf/hf/di"
 	"github.com/hyperf/hf/queue"
+	"github.com/hyperf/hf/queue/redisjob"
 	"github.com/hyperf/hf/queue/redisstream"
-	"github.com/hyperf/hf/queue/reliable"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -111,7 +111,7 @@ func checkOutcome(t *testing.T, path, mode string, cleanup error, steps []string
 	if mode == "timeout" {
 		timeout = 100 * time.Millisecond
 	}
-	q, err := reliable.New(reliable.Config{Redis: client, Prefix: id, Driver: driver, Handler: handler,
+	q, err := redisjob.New(redisjob.Config{Redis: client, Prefix: id, Driver: driver, Handler: handler,
 		Attempts: 2, Timeout: timeout, Lease: 5 * time.Second, Retention: time.Minute})
 	must(err)
 	message, err := queue.NewMessage(id, "outcome", app.Outcome{Mode: mode})

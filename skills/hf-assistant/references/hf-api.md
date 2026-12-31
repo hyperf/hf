@@ -11,7 +11,7 @@ Audit HF route coverage against Swagger schemas and response resources.
 
 ## 核验
 
-在目标版本运行 `go doc github.com/hyperf/hf/openapi.Operation`，按本版本支持的字段设计差异检查。旧项目若只有 `swagger`，可沿用 `swagger.Operation` 和 `swagger.Generate`。
+在目标版本运行 `go doc github.com/hyperf/hf/openapi.Operation`，按本版本支持的字段设计差异检查。
 
 按手册“核对路由和 OpenAPI 文档”独立维护预期 JSON，将生成结果和真实 HTTP 响应分别与预期比较。用重复的路径参数和不存在的必填字段验证生成会失败。非空白等未表达的约束保留请求反例。
 

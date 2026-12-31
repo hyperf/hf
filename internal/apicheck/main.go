@@ -186,7 +186,11 @@ func run() error {
 	root := flag.String("root", ".", "source checkout to inspect")
 	check := flag.String("check", "", "compare to a committed snapshot")
 	base := flag.String("base-root", "", "require compatibility with an earlier checkout")
+	moves := flag.Bool("historical-renames", false, "compare archived declarations after the documented package moves")
 	flag.Parse()
+	if *moves && *base == "" {
+		return fmt.Errorf("-historical-renames requires -base-root")
+	}
 	api, err := inspect(*root)
 	if err != nil {
 		return err
@@ -206,11 +210,18 @@ func run() error {
 		if err != nil {
 			return fmt.Errorf("inspect baseline: %w", err)
 		}
+		result := "public API compatible"
+		if *moves {
+			if err := migrateBaseline(before); err != nil {
+				return err
+			}
+			result = "declarations and contracts match after package migration"
+		}
 		if err := compatible(before, api); err != nil {
 			return err
 		}
-		fmt.Printf("public API compatible: %d previous entries, %d additions, %d baseline contracts checked\n",
-			len(before.lines), len(api.lines)-len(before.lines), len(before.contracts))
+		fmt.Printf("%s: %d previous entries, %d additions, %d baseline contracts checked\n",
+			result, len(before.lines), len(api.lines)-len(before.lines), len(before.contracts))
 	}
 	if *base == "" && *check == "" {
 		_, err = os.Stdout.Write(api.snapshot())

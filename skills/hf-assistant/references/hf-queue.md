@@ -23,7 +23,7 @@ RabbitMQ 与 NSQ 发布若匹配 `queue.ErrPublishUnknown`，复用原业务 ID 
 
 审批绑定死信代次时，先核对 `go doc github.com/hyperf/hf/queue/outbox.Store.ReplayAt`。传入审批时保存的 ID 和代次，只能推进当前代的 `dead` 或 `exhausted`。旧 `Replay` 和 `shop replay` 仍按 ID 操作。
 
-`async` 只用于 `order.changed` v1 的订单互操作。进程内工作选 `task`，跨进程按 `queue.Driver` 选择传输，用 `queue/redisjob` 保存 Redis 作业状态和重试计划。票据仍由 `queue.Driver` 投递。旧 `queue/reliable` 与新入口共享类型和存储格式。若应用固定到旧版本，可继续使用原导入。
+`async` 只用于 `order.changed` v1 的订单互操作。进程内工作选 `task`，跨进程按 `queue.Driver` 选择传输，用 `queue/redisjob` 保存 Redis 作业状态和重试计划。票据仍由 `queue.Driver` 投递。使用 `--require` 时，所选版本也需要提供 `queue/redisjob`。
 
 ## 核验
 

@@ -18,7 +18,7 @@ cd "$here/../../../.."
   fi
   uname -smr
   sha256sum go.mod go.sum .github/checks/services/registry-discovery-consul.sh
-  find web rpc governance discovery telemetry sentry event queue/reliable internal/errutil -maxdepth 1 -type f \( -name "*.go" -o -name "*.lua" \) ! -name "*_test.go" -print0 | sort -z | xargs -0 sha256sum
+  find web rpc rpc/wire governance discovery telemetry sentry event queue/redisjob internal/errutil -maxdepth 1 -type f \( -name "*.go" -o -name "*.lua" \) ! -name "*_test.go" -print0 | sort -z | xargs -0 sha256sum
   cat /sys/fs/cgroup/cpu.max /sys/fs/cgroup/memory.max || true
   (cd "$here"; sha256sum *.go *.py *.sh)
 } >"$out/build.txt"

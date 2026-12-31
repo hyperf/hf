@@ -72,13 +72,6 @@ aop	var ErrMissingResult error
 aop	var ErrNextCalled error
 aop	var ErrNoContext error
 aop	var ErrStarted error
-application	field HTTPTimeouts.Idle time.Duration
-application	field HTTPTimeouts.Read time.Duration
-application	field HTTPTimeouts.Write time.Duration
-application	func Serve(ctx context.Context, ln net.Listener, handler net/http.Handler, closeApp func() error, grace time.Duration) (err error)
-application	func ServeWithTimeouts(ctx context.Context, ln net.Listener, handler net/http.Handler, closeApp func() error, grace time.Duration, timeouts HTTPTimeouts) (err error)
-application	type Drainer interface{Drain(context.Context) error}
-application	type HTTPTimeouts struct
 aspect	field Rule.Advice Around[In, Out]
 aspect	field Rule.Methods []string
 aspect	field Rule.Priority int
@@ -318,10 +311,14 @@ contextx	func Has(ctx context.Context, key string) bool
 contextx	func New(parent context.Context) context.Context
 contextx	func Set(ctx context.Context, key string, value any) error
 contextx	var ErrNoScope error
+counter	func (*Local).Add(ctx context.Context, n int64) (int64, error)
+counter	func (*Local).Load(ctx context.Context) (int64, error)
+counter	func (*Shared).Add(ctx context.Context, n int64) (int64, error)
+counter	func (*Shared).Load(ctx context.Context) (int64, error)
 counter	func NewShared(client github.com/redis/go-redis/v9.Cmdable, key string) (*Shared, error)
-counter	type Counter = memory.Counter
-counter	type Local = memory.Local
-counter	type Shared = memory.Shared
+counter	type Counter interface{Add(context.Context, int64) (int64, error); Load(context.Context) (int64, error)}
+counter	type Local struct
+counter	type Shared struct
 dag	field Node.Compute func(context.Context, map[string]any) (any, error)
 dag	field Node.DependsOn []string
 dag	field Node.Name string
@@ -733,10 +730,13 @@ httpclient	field HTTP2Config.TLS *crypto/tls.Config
 httpclient	field HTTP2Config.Timeout time.Duration
 httpclient	func NewHTTP2(c HTTP2Config) (*net/http.Client, error)
 httpclient	type HTTP2Config struct
-httpserver	func Serve(ctx context.Context, ln net.Listener, handler net/http.Handler, closeApp func() error, grace time.Duration) error
-httpserver	func ServeWithTimeouts(ctx context.Context, ln net.Listener, handler net/http.Handler, closeApp func() error, grace time.Duration, timeouts HTTPTimeouts) error
-httpserver	type Drainer = application.Drainer
-httpserver	type HTTPTimeouts = application.HTTPTimeouts
+httpserver	field HTTPTimeouts.Idle time.Duration
+httpserver	field HTTPTimeouts.Read time.Duration
+httpserver	field HTTPTimeouts.Write time.Duration
+httpserver	func Serve(ctx context.Context, ln net.Listener, handler net/http.Handler, closeApp func() error, grace time.Duration) (err error)
+httpserver	func ServeWithTimeouts(ctx context.Context, ln net.Listener, handler net/http.Handler, closeApp func() error, grace time.Duration, timeouts HTTPTimeouts) (err error)
+httpserver	type Drainer interface{Drain(context.Context) error}
+httpserver	type HTTPTimeouts struct
 invocation	const Command Kind = "command"
 invocation	const HTTP Kind = "http"
 invocation	const Job Kind = "job"
@@ -785,21 +785,11 @@ logger	func (*Factory).Get(name string, channel string) (*log/slog.Logger, error
 logger	func New(channels map[string]Channel) (*Factory, error)
 logger	type Channel struct
 logger	type Factory struct
-macro	type Registry[T, A, R any] = macroable.Registry[T, A, R]
+macro	func (*Registry[T, A, R]).Call(name string, receiver T, arg A) (R, error)
+macro	func (*Registry[T, A, R]).Has(name string) bool
+macro	func (*Registry[T, A, R]).Register(name string, fn func(T, A) (R, error)) error
+macro	type Registry[T any, A any, R any] struct
 macro	var ErrMissing error
-macroable	func (*Registry[T, A, R]).Call(name string, receiver T, arg A) (R, error)
-macroable	func (*Registry[T, A, R]).Has(name string) bool
-macroable	func (*Registry[T, A, R]).Register(name string, fn func(T, A) (R, error)) error
-macroable	type Registry[T any, A any, R any] struct
-macroable	var ErrMissing error
-memory	func (*Local).Add(ctx context.Context, n int64) (int64, error)
-memory	func (*Local).Load(ctx context.Context) (int64, error)
-memory	func (*Shared).Add(ctx context.Context, n int64) (int64, error)
-memory	func (*Shared).Load(ctx context.Context) (int64, error)
-memory	func NewShared(client github.com/redis/go-redis/v9.Cmdable, key string) (*Shared, error)
-memory	type Counter interface{Add(context.Context, int64) (int64, error); Load(context.Context) (int64, error)}
-memory	type Local struct
-memory	type Shared struct
 modelcache	func (*Invalidations).CacheKeyIndexMigration(version uint64, schema string) (database.Migration, error)
 modelcache	func (*Invalidations).Enqueue(ctx context.Context, tx *data/transaction.Scope, key string) error
 modelcache	func (*Invalidations).Migration(version uint64) database.Migration
@@ -814,10 +804,24 @@ modelcache	func New[T any, K comparable](store *cache.Store, ttl time.Duration, 
 modelcache	type Invalidations struct
 modelcache	type Model[T any, K comparable] struct
 modelcache	var ErrIdentity error
+openapi	field Operation.Body *Schema
+openapi	field Operation.ID string
+openapi	field Operation.Method string
+openapi	field Operation.Path string
+openapi	field Operation.Responses map[int]Response
+openapi	field Operation.Service string
+openapi	field Response.Description string
+openapi	field Response.JSON *Schema
+openapi	field Schema.Format string json:"format,omitempty"
+openapi	field Schema.Items *Schema json:"items,omitempty"
+openapi	field Schema.Nullable bool json:"nullable,omitempty"
+openapi	field Schema.Properties map[string]Schema json:"properties,omitempty"
+openapi	field Schema.Required []string json:"required,omitempty"
+openapi	field Schema.Type string json:"type,omitempty"
 openapi	func Generate(service string, version string, ops ...Operation) ([]byte, error)
-openapi	type Operation = swagger.Operation
-openapi	type Response = swagger.Response
-openapi	type Schema = swagger.Schema
+openapi	type Operation struct
+openapi	type Response struct
+openapi	type Schema struct
 orm	const Created Event = "created"
 orm	const Creating Event = "creating"
 orm	const Deleted Event = "deleted"
@@ -911,18 +915,6 @@ process	field Report.Starts int
 process	func Run(ctx context.Context, c Config) (Report, error)
 process	type Config struct
 process	type Report struct
-protocol	const MaxFrame untyped int = 2097152
-protocol	func (*Mux).Call(ctx context.Context, body []byte) ([]byte, error)
-protocol	func (*Mux).Close() error
-protocol	func (*Mux).Ping(ctx context.Context) error
-protocol	func NewMux(conn net.Conn, limit int) (*Mux, error)
-protocol	func Read(r io.Reader) ([]byte, error)
-protocol	func ReadPacket(r io.Reader) (uint32, []byte, error)
-protocol	func Write(w io.Writer, b []byte) error
-protocol	func WritePacket(w io.Writer, id uint32, body []byte) error
-protocol	type Mux struct
-protocol	var ErrBusy error
-protocol	var ErrFrame error
 provider	field Component.Load func(context.Context) (map[string]any, error)
 provider	field Component.Name string
 provider	field Component.Path string
@@ -1060,12 +1052,44 @@ queue/rabbit	type Publisher struct
 queue/rabbit	type PublisherConfig struct
 queue/rabbit	type PublisherOptions struct
 queue/rabbit	var ErrUnroutable error
+queue/redisjob	field Config.Attempts int
+queue/redisjob	field Config.Backoff time.Duration
+queue/redisjob	field Config.Driver queue.Driver
+queue/redisjob	field Config.Handler queue.Handler
+queue/redisjob	field Config.Lease time.Duration
+queue/redisjob	field Config.Prefix string
+queue/redisjob	field Config.Redis *github.com/redis/go-redis/v9.Client
+queue/redisjob	field Config.Retention time.Duration
+queue/redisjob	field Config.RetryDelays []time.Duration
+queue/redisjob	field Config.Timeout time.Duration
+queue/redisjob	field Record.Attempts int json:"attempts"
+queue/redisjob	field Record.Message queue.Message json:"message"
+queue/redisjob	field Record.NextAt time.Time json:"next_at"
+queue/redisjob	field Record.Reason string json:"reason,omitempty"
+queue/redisjob	field Record.State string json:"state"
+queue/redisjob	field Stats.Dead int64 json:"dead"
+queue/redisjob	field Stats.Due int64 json:"due"
+queue/redisjob	field Stats.Outstanding int64 json:"outstanding"
+queue/redisjob	func (*Queue).Consume(ctx context.Context) error
+queue/redisjob	func (*Queue).Dead(ctx context.Context, limit int) ([]string, error)
+queue/redisjob	func (*Queue).Dispatch(ctx context.Context, m queue.Message, delay time.Duration) error
+queue/redisjob	func (*Queue).Handle(ctx context.Context, ticket queue.Message) error
+queue/redisjob	func (*Queue).Lookup(ctx context.Context, id string) (Record, error)
+queue/redisjob	func (*Queue).Publish(ctx context.Context, m queue.Message) error
+queue/redisjob	func (*Queue).PublishIfNoResult(ctx context.Context, m queue.Message, resultKey string) (value string, found bool, err error)
+queue/redisjob	func (*Queue).Pump(ctx context.Context, limit int) (int, error)
+queue/redisjob	func (*Queue).Replay(ctx context.Context, id string) error
+queue/redisjob	func (*Queue).ReplayAfter(ctx context.Context, id string, generation uint64, delay time.Duration) error
+queue/redisjob	func (*Queue).ReplayAt(ctx context.Context, id string, generation uint64) error
+queue/redisjob	func (*Queue).Run(ctx context.Context, interval time.Duration, limit int) error
+queue/redisjob	func (*Queue).Stats(ctx context.Context) (Stats, error)
+queue/redisjob	func (Config).WithHyperfRetries(maxRetries int, delays ...time.Duration) Config
 queue/redisjob	func New(cfg Config) (*Queue, error)
 queue/redisjob	func RetryAfter(err error, delay time.Duration) error
-queue/redisjob	type Config = queue/reliable.Config
-queue/redisjob	type Queue = queue/reliable.Queue
-queue/redisjob	type Record = queue/reliable.Record
-queue/redisjob	type Stats = queue/reliable.Stats
+queue/redisjob	type Config struct
+queue/redisjob	type Queue struct
+queue/redisjob	type Record struct
+queue/redisjob	type Stats struct
 queue/redisjob	var ErrConflict error
 queue/redisjob	var ErrLeaseLost error
 queue/redisjob	var ErrNotFound error
@@ -1082,47 +1106,6 @@ queue/redisstream	func NewExclusiveWithCleanup(c Config) (*Driver, error)
 queue/redisstream	type Config struct
 queue/redisstream	type Driver struct
 queue/redisstream	var ErrLost error
-queue/reliable	field Config.Attempts int
-queue/reliable	field Config.Backoff time.Duration
-queue/reliable	field Config.Driver queue.Driver
-queue/reliable	field Config.Handler queue.Handler
-queue/reliable	field Config.Lease time.Duration
-queue/reliable	field Config.Prefix string
-queue/reliable	field Config.Redis *github.com/redis/go-redis/v9.Client
-queue/reliable	field Config.Retention time.Duration
-queue/reliable	field Config.RetryDelays []time.Duration
-queue/reliable	field Config.Timeout time.Duration
-queue/reliable	field Record.Attempts int json:"attempts"
-queue/reliable	field Record.Message queue.Message json:"message"
-queue/reliable	field Record.NextAt time.Time json:"next_at"
-queue/reliable	field Record.Reason string json:"reason,omitempty"
-queue/reliable	field Record.State string json:"state"
-queue/reliable	field Stats.Dead int64 json:"dead"
-queue/reliable	field Stats.Due int64 json:"due"
-queue/reliable	field Stats.Outstanding int64 json:"outstanding"
-queue/reliable	func (*Queue).Consume(ctx context.Context) error
-queue/reliable	func (*Queue).Dead(ctx context.Context, limit int) ([]string, error)
-queue/reliable	func (*Queue).Dispatch(ctx context.Context, m queue.Message, delay time.Duration) error
-queue/reliable	func (*Queue).Handle(ctx context.Context, ticket queue.Message) error
-queue/reliable	func (*Queue).Lookup(ctx context.Context, id string) (Record, error)
-queue/reliable	func (*Queue).Publish(ctx context.Context, m queue.Message) error
-queue/reliable	func (*Queue).PublishIfNoResult(ctx context.Context, m queue.Message, resultKey string) (value string, found bool, err error)
-queue/reliable	func (*Queue).Pump(ctx context.Context, limit int) (int, error)
-queue/reliable	func (*Queue).Replay(ctx context.Context, id string) error
-queue/reliable	func (*Queue).ReplayAfter(ctx context.Context, id string, generation uint64, delay time.Duration) error
-queue/reliable	func (*Queue).ReplayAt(ctx context.Context, id string, generation uint64) error
-queue/reliable	func (*Queue).Run(ctx context.Context, interval time.Duration, limit int) error
-queue/reliable	func (*Queue).Stats(ctx context.Context) (Stats, error)
-queue/reliable	func (Config).WithHyperfRetries(maxRetries int, delays ...time.Duration) Config
-queue/reliable	func New(cfg Config) (*Queue, error)
-queue/reliable	func RetryAfter(err error, delay time.Duration) error
-queue/reliable	type Config struct
-queue/reliable	type Queue struct
-queue/reliable	type Record struct
-queue/reliable	type Stats struct
-queue/reliable	var ErrConflict error
-queue/reliable	var ErrLeaseLost error
-queue/reliable	var ErrNotFound error
 resource	field Envelope.Data T json:"data"
 resource	field Envelope.Meta map[string]any json:"meta,omitempty"
 resource	field Links.First string json:"first"
@@ -1220,12 +1203,15 @@ rpc	type Reply struct
 rpc	type Server struct
 rpc	var ErrProtocol error
 rpc/wire	const MaxFrame untyped int = 2097152
+rpc/wire	func (*Mux).Call(ctx context.Context, body []byte) ([]byte, error)
+rpc/wire	func (*Mux).Close() error
+rpc/wire	func (*Mux).Ping(ctx context.Context) error
 rpc/wire	func NewMux(conn net.Conn, limit int) (*Mux, error)
 rpc/wire	func Read(r io.Reader) ([]byte, error)
 rpc/wire	func ReadPacket(r io.Reader) (uint32, []byte, error)
 rpc/wire	func Write(w io.Writer, b []byte) error
 rpc/wire	func WritePacket(w io.Writer, id uint32, body []byte) error
-rpc/wire	type Mux = protocol.Mux
+rpc/wire	type Mux struct
 rpc/wire	var ErrBusy error
 rpc/wire	var ErrFrame error
 rpn	func Calculate(expr string, bindings map[string]string, scale int) (string, error)
@@ -1317,8 +1303,6 @@ sentry	type Diagnostics struct
 sentry	type DropStats struct
 sentry	type Integration struct
 sentry	type Options struct
-serializer	func Decode[T any](data []byte) (T, error)
-serializer	func Encode(value any) ([]byte, error)
 session	const Invalidate Action = 3
 session	const Rotate Action = 2
 session	const Save Action = 1
@@ -1417,24 +1401,6 @@ stringable	func (Value).Substr(start int, length int) Value
 stringable	func (Value).Trim() Value
 stringable	func (Value).Upper() Value
 stringable	type Value string
-swagger	field Operation.Body *Schema
-swagger	field Operation.ID string
-swagger	field Operation.Method string
-swagger	field Operation.Path string
-swagger	field Operation.Responses map[int]Response
-swagger	field Operation.Service string
-swagger	field Response.Description string
-swagger	field Response.JSON *Schema
-swagger	field Schema.Format string json:"format,omitempty"
-swagger	field Schema.Items *Schema json:"items,omitempty"
-swagger	field Schema.Nullable bool json:"nullable,omitempty"
-swagger	field Schema.Properties map[string]Schema json:"properties,omitempty"
-swagger	field Schema.Required []string json:"required,omitempty"
-swagger	field Schema.Type string json:"type,omitempty"
-swagger	func Generate(service string, version string, ops ...Operation) ([]byte, error)
-swagger	type Operation struct
-swagger	type Response struct
-swagger	type Schema struct
 task	func (*Future[T]).Wait(ctx context.Context) (T, error)
 task	func (*Pool).Shutdown(ctx context.Context) error
 task	func New(limit int) (*Pool, error)
@@ -1550,7 +1516,6 @@ view	func (*Renderer).Render(name string, data any) (string, error)
 view	func New(files map[string]string) (*Renderer, error)
 view	type Renderer struct
 view/blade	func New(files map[string]string) (*view.Renderer, error)
-viewengine	func Blade(files map[string]string) (*view.Renderer, error)
 watcher	field Config.Child process.Config
 watcher	field Config.Debounce time.Duration
 watcher	field Config.Interval time.Duration

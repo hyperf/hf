@@ -8,9 +8,9 @@ unset HF_RPC_NODES HF_RPC_ETCD HF_RPC_NACOS HF_RPC_CONSUL HF_RPC_DEBUG HF_PORTAL
 go version
 case "${1:-core}" in
     core)
-        go test -mod=readonly -race -count=1 -v ./{logger,codec/json,serializer,macro,macroable,stringable,resource,web} \
+        go test -mod=readonly -race -count=1 -v ./{logger,codec/json,macro,stringable,resource,web} \
             ./validation ./internal/acceptance \
-            -run '^Test(FoundationReference|Channels|TypedJSON|MixedJSON|DecodeRejectsPartialValues|DecodeNull|LocalMacros|MixedRegistry|Unicode|ProjectionAndConditionalFields|Pagination|InvalidPageNeverProjects|RulesAndErrorOrder|PresenceAndJSONTypes|InvalidSchemaAndInput|FormRequestAuthorization|JSONExceptions)$'
+            -run '^Test(FoundationReference|Channels|TypedJSON|JSONInterop|DecodeRejectsPartialValues|DecodeNull|LocalMacros|ReplaceMacro|Unicode|ProjectionAndConditionalFields|Pagination|InvalidPageNeverProjects|RulesAndErrorOrder|PresenceAndJSONTypes|InvalidSchemaAndInput|FormRequestAuthorization|JSONExceptions)$'
         bash .github/checks/cli/cli-demo.sh
         ;;
     php)

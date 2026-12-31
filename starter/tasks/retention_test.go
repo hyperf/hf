@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hyperf/hf/queue/reliable"
+	"github.com/hyperf/hf/queue/redisjob"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -77,7 +77,7 @@ func TestM16TasksLiveExclusive(t *testing.T) {
 			t.Fatalf("replay extended TTL: %s, %v", ttl, err)
 		}
 		if key == result {
-			if _, err := s.producer.Lookup(ctx, id); !errors.Is(err, reliable.ErrNotFound) {
+			if _, err := s.producer.Lookup(ctx, id); !errors.Is(err, redisjob.ErrNotFound) {
 				t.Fatal("re-enqueued while result retained", err)
 			}
 		}
@@ -134,7 +134,7 @@ func TestM16TasksLiveDelayedDispatch(t *testing.T) {
 		if h.store != nil || (value == "same" && err != nil) || (value == "different" && !errors.Is(err, ErrConflict)) {
 			t.Fatal("delayed producer", id, err)
 		}
-		if _, err := tasks.producer.Lookup(ctx, id); !errors.Is(err, reliable.ErrNotFound) {
+		if _, err := tasks.producer.Lookup(ctx, id); !errors.Is(err, redisjob.ErrNotFound) {
 			t.Fatal("recreated retained ID", id, err)
 		}
 	}

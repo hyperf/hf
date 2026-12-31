@@ -27,7 +27,7 @@ core = {
     "kernel": ["TestM15ScopeCommand"],
     "schedule": ["TestLoopSkipsOverlapAndDuplicateInstants"],
     "cache": ["TestLocalLRUFixedTTL"],
-    "queue/reliable": ["TestReliableAttempt"],
+    "queue/redisjob": ["TestReliableAttempt"],
     "governance": ["TestBreaker", "TestDeadlineOpensCircuit", "TestRetrySchedule"],
     "validation": ["TestM19DependentRules"],
     "rpc": ["TestTypedContract", "TestTypedInvoke"],
@@ -38,7 +38,7 @@ core = {
 }
 redis = {
     "cache": ["TestLiveCacheLeaseAndFill"],
-    "queue/reliable": ["TestLiveReliableRace"],
+    "queue/redisjob": ["TestLiveReliableRace"],
     "schedule": ["TestLiveSlotCompetition"],
 }
 tests = core if sys.argv[1] == "core" else redis

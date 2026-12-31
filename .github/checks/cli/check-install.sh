@@ -63,24 +63,16 @@ import (
     "strings"
     "testing"
     "example.org/pinned/wired"
-    "github.com/hyperf/hf/application"
     hfjson "github.com/hyperf/hf/codec/json"
     "github.com/hyperf/hf/counter"
     "github.com/hyperf/hf/graphql"
     "github.com/hyperf/hf/httpserver"
     "github.com/hyperf/hf/macro"
-    "github.com/hyperf/hf/macroable"
     "github.com/hyperf/hf/queue/redisjob"
-    "github.com/hyperf/hf/queue/reliable"
-    "github.com/hyperf/hf/memory"
     "github.com/hyperf/hf/openapi"
     "github.com/hyperf/hf/poolguard/mysqlsession"
-    "github.com/hyperf/hf/protocol"
     "github.com/hyperf/hf/rpc/wire"
     "github.com/hyperf/hf/view/blade"
-    "github.com/hyperf/hf/viewengine"
-    "github.com/hyperf/hf/serializer"
-    "github.com/hyperf/hf/swagger"
     "github.com/hyperf/hf/hftest"
     "github.com/hyperf/hf/hftest/factory"
     "github.com/hyperf/hf/hftest/fake"
@@ -89,21 +81,19 @@ import (
     "github.com/hyperf/hf/web"
 )
 
-// The published module must let existing consumers adopt one package at a time.
 var (
-    _ *application.HTTPTimeouts = (*httpserver.HTTPTimeouts)(nil)
-    _ *memory.Local = (*counter.Local)(nil)
-    _ *swagger.Operation = (*openapi.Operation)(nil)
+    _ = httpserver.ServeWithTimeouts
+    _ counter.Counter = (*counter.Local)(nil)
+    _ = openapi.Generate
     _ = mysqlsession.WithTenant
-    _ *macroable.Registry[int, int, int] = (*macro.Registry[int, int, int])(nil)
-    _ *reliable.Queue = (*redisjob.Queue)(nil)
-    _ *protocol.Mux = (*wire.Mux)(nil)
+    _ macro.Registry[int, int, int]
+    _ queue.Publisher = (*redisjob.Queue)(nil)
+    _ = wire.NewMux
     _ = blade.New
-    _ = viewengine.Blade
 )
 
 func TestJSONImports(t *testing.T) {
-    raw, err := serializer.Encode(json.Number("9007199254740993"))
+    raw, err := hfjson.Encode(json.Number("9007199254740993"))
     if err != nil { t.Fatal(err) }
     n, err := hfjson.Decode[any](raw)
     if err != nil || n != json.Number("9007199254740993") { t.Fatal(n, err) }
@@ -213,6 +203,8 @@ PYTHON
     "$hf" check .
     go mod edit -dropreplace="$module" -require="$module@$version"
     go mod download "$module"
+    # Migrate the archived example's source before compiling with the new module.
+    sed -i 's|"github.com/hyperf/hf/serializer"|hfjson "github.com/hyperf/hf/codec/json"|;s/serializer\.Encode(/hfjson.Encode(/g' modules/transport/ledger.go
     "$hf" generate .
     go test -mod=readonly -race -count=1 ./...
     if [[ ${HF_UPGRADE_FROM:-} == M23 || ${HF_UPGRADE_FROM:-} == M24 ]]; then

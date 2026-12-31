@@ -8,7 +8,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/hyperf/hf/swagger"
+	"github.com/hyperf/hf/openapi"
 	"github.com/hyperf/hf/validation"
 	"github.com/hyperf/hf/web"
 )
@@ -30,12 +30,12 @@ func Show(r *http.Request) (web.Response, error) {
 	return web.JSON(200, map[string]string{"sku": sku, "title": in.Title})
 }
 
-func Operation() swagger.Operation {
-	str := swagger.Schema{Type: "string"}
-	return swagger.Operation{Service: "catalog", Method: "POST", Path: "/products/{sku}/preview", ID: "previewProduct",
-		Body: &swagger.Schema{Type: "object", Properties: map[string]swagger.Schema{"title": str}, Required: []string{"title"}},
-		Responses: map[int]swagger.Response{
-			200: {Description: "Product preview", JSON: &swagger.Schema{Type: "object", Properties: map[string]swagger.Schema{"sku": str, "title": str}, Required: []string{"sku", "title"}}},
+func Operation() openapi.Operation {
+	str := openapi.Schema{Type: "string"}
+	return openapi.Operation{Service: "catalog", Method: "POST", Path: "/products/{sku}/preview", ID: "previewProduct",
+		Body: &openapi.Schema{Type: "object", Properties: map[string]openapi.Schema{"title": str}, Required: []string{"title"}},
+		Responses: map[int]openapi.Response{
+			200: {Description: "Product preview", JSON: &openapi.Schema{Type: "object", Properties: map[string]openapi.Schema{"sku": str, "title": str}, Required: []string{"sku", "title"}}},
 			400: {Description: "Invalid JSON"},
 			413: {Description: "Request too large"},
 			415: {Description: "Expected application/json"},
@@ -53,6 +53,6 @@ func Schema(ctx context.Context, args []string) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
-	data, err := swagger.Generate("catalog", "1.0.0", Operation())
+	data, err := openapi.Generate("catalog", "1.0.0", Operation())
 	return string(data), err
 }

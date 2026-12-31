@@ -124,7 +124,7 @@ func (s starter) includes(path string) bool {
 		}
 	case strings.HasPrefix(path, "components/database/"), strings.HasPrefix(path, "queue/outbox/"):
 		return s.DB()
-	case strings.HasPrefix(path, "components/redis/"), strings.HasPrefix(path, "memory/"), strings.HasPrefix(path, "counter/"):
+	case strings.HasPrefix(path, "components/redis/"), strings.HasPrefix(path, "counter/"):
 		return s.Redis()
 	case strings.HasPrefix(path, "components/queue/"):
 		return s.Queue
@@ -138,7 +138,7 @@ func (s starter) includes(path string) bool {
 		return s.Rabbit
 	case strings.HasPrefix(path, "schedule/"), path == "starter/tasks/schedule.go":
 		return s.Schedule
-	case strings.HasPrefix(path, "starter/tasks/"), strings.HasPrefix(path, "queue/redisstream/"), strings.HasPrefix(path, "queue/reliable/"), strings.HasPrefix(path, "queue/redisjob/"):
+	case strings.HasPrefix(path, "starter/tasks/"), strings.HasPrefix(path, "queue/redisstream/"), strings.HasPrefix(path, "queue/redisjob/"):
 		return s.Queue
 	}
 	return true

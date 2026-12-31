@@ -9,7 +9,7 @@ export M18_REDIS_PORT="${M18_REDIS_PORT:-16379}"
 [[ "$M18_REDIS_PORT" =~ ^[1-9][0-9]{0,4}$ && "$M18_REDIS_PORT" -le 65535 ]]
 go version
 M4B_LIVE=1 M4B_REDIS_TEST_PORT="$M18_REDIS_PORT" M12_REDIS=1 HF_M12_REDIS_ADDR="127.0.0.1:$M18_REDIS_PORT" \
-  go test -race -mod=readonly -count=1 -v -run '^Test(M18|BlockedRenewalCancelsHandler|LiveExclusiveAck|LiveGenerationAndStats)' ./queue/redisstream ./queue/reliable
+  go test -race -mod=readonly -count=1 -v -run '^Test(M18|BlockedRenewalCancelsHandler|LiveExclusiveAck|LiveGenerationAndStats)' ./queue/redisstream ./queue/redisjob
 work=$(mktemp -d)
 trap 'rm -rf -- "$work"' EXIT
 go build -mod=readonly -o "$work/hf" ./cmd/hf

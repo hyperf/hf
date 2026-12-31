@@ -25,7 +25,7 @@ import (
     "github.com/hyperf/hf/socketio"
     "github.com/hyperf/hf/scout"
     "github.com/hyperf/hf/elasticsearch"
-    "github.com/hyperf/hf/viewengine"
+    "github.com/hyperf/hf/view/blade"
     "net/http"
     "github.com/hyperf/hf/discovery"
     "github.com/hyperf/hf/governance"
@@ -35,7 +35,7 @@ import (
     "testing"
 
     "github.com/hyperf/hf/dag"
-    "github.com/hyperf/hf/memory"
+    "github.com/hyperf/hf/counter"
     "github.com/hyperf/hf/process"
     "github.com/hyperf/hf/queue"
     "github.com/hyperf/hf/queue/kafka"
@@ -57,14 +57,14 @@ var (
     _ queue.Driver = (*nsq.Driver)(nil)
     _ queue.Driver = (*rabbit.Driver)(nil)
     _ queue.Driver = (*redisstream.Driver)(nil)
-    _ memory.Counter = (*memory.Shared)(nil)
+    _ counter.Counter = (*counter.Shared)(nil)
 )
 
 func TestExtensions(t *testing.T) {
     loader:=graphql.NewLoader(t.Context(),1,func(context.Context,[]string)(map[string]string,error){return map[string]string{"a":"<ok>"},nil})
     value,err:=loader.Load("a")()
     if err!=nil{t.Fatal(err)}
-    v,err:=viewengine.Blade(map[string]string{"demo":"{{ $name }}"})
+    v,err:=blade.New(map[string]string{"demo":"{{ $name }}"})
     if err!=nil{t.Fatal(err)}
     out,err:=v.Render("demo",map[string]any{"name":value})
     if err!=nil||out!="&lt;ok&gt;"{t.Fatal(out,err)}
@@ -90,11 +90,11 @@ func TestRPCConsumer(t *testing.T) {
 func TestConsumer(t *testing.T) {
     if hf.Framework != "github.com/hyperf/hf" { t.Fatal("unexpected framework module") }
     if outbox.Schema == "" { t.Fatal("missing embedded outbox schema") }
-    var counter memory.Local
+    var local counter.Local
     var registry queue.Registry
     err := queue.Register(&registry, "count", func(ctx context.Context, id string, n int64) error {
         if id != "job-1" { return errors.New("job ID changed") }
-        _, err := counter.Add(ctx, n)
+        _, err := local.Add(ctx, n)
         return err
     })
     if err != nil { t.Fatal(err) }
@@ -115,7 +115,7 @@ func TestConsumer(t *testing.T) {
     if err != nil { t.Fatal(err) }
     f, err := task.Submit(t.Context(), pool, func(ctx context.Context) (int64, error) {
         if err := j.RunOnce(ctx); err != nil { return 0, err }
-        return counter.Load(ctx)
+        return local.Load(ctx)
     })
     if err != nil { t.Fatal(err) }
     if err := pool.Shutdown(t.Context()); err != nil { t.Fatal(err) }

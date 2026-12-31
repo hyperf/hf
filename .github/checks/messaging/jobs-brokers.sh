@@ -52,9 +52,9 @@ else:
     raise SystemExit("Redis startup timed out")
 PY
 fi
-go vet -mod=readonly ./queue/reliable
+go vet -mod=readonly ./queue/redisjob
 if [[ "$target" == redis || "$target" == all ]]; then
-    M12_DRIVER=redis go test -mod=readonly -race -count=1 -timeout=60s -v -run '^TestLiveTransport$' ./queue/reliable
+    M12_DRIVER=redis go test -mod=readonly -race -count=1 -timeout=60s -v -run '^TestLiveTransport$' ./queue/redisjob
 fi
 if [[ "$target" != redis ]]; then
     bash .github/checks/messaging/rabbit-kafka.sh m12 "$target"

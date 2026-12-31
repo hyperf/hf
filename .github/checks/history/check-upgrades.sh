@@ -17,7 +17,7 @@ while read -r version commit digest; do
   "$work/api" -root "$source" > "$source.api"
   echo "$digest  $source.api" | sha256sum -c -
   case "$version" in
-    M16|M17|M18|M19) "$work/api" -base-root "$source" ;;
+    M16|M17|M18|M19) "$work/api" -historical-renames -base-root "$source" ;;
   esac
   HF_UPGRADE_SOURCE="$source" HF_UPGRADE_FROM="$version" bash .github/checks/cli/check-install.sh </dev/null
   ((count+=1))

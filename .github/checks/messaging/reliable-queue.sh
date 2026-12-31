@@ -54,7 +54,7 @@ case "${1:-core}" in
 esac
 pattern=$(IFS='|'; echo "${tests[*]}")
 go test -mod=readonly -race -count=1 -timeout=120s -v -run "^($pattern)$" \
-  ./queue/outbox ./queue/rabbit ./queue/reliable | tee "$log"
+  ./queue/outbox ./queue/rabbit ./queue/redisjob | tee "$log"
 for name in "${tests[@]}"; do
   grep -qF -- "--- PASS: $name (" "$log" || { echo "missing pass: $name" >&2; exit 1; }
 done

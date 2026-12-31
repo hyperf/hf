@@ -13,7 +13,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/hyperf/hf/protocol"
+	"github.com/hyperf/hf/rpc/wire"
 	"github.com/hyperf/hf/telemetry"
 )
 
@@ -47,7 +47,7 @@ func TestTCPDrain(t *testing.T) {
 				a, b := serve(), serve()
 				defer a.Close()
 				defer b.Close()
-				if err := protocol.Write(a, call); err != nil {
+				if err := wire.Write(a, call); err != nil {
 					t.Fatal(err)
 				}
 				// A is blocked writing its response. B has only sent a length.
@@ -62,7 +62,7 @@ func TestTCPDrain(t *testing.T) {
 				default:
 				}
 				if mode == "write" {
-					raw, err := protocol.Read(a)
+					raw, err := wire.Read(a)
 					if err != nil {
 						t.Fatal(err)
 					}
@@ -79,7 +79,7 @@ func TestTCPDrain(t *testing.T) {
 				if _, err := b.Write(call); err != nil {
 					t.Fatal(err)
 				}
-				raw, err := protocol.Read(b)
+				raw, err := wire.Read(b)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -134,7 +134,7 @@ func TestTCPDrain(t *testing.T) {
 			t.Fatal(err)
 		}
 		dial, cancel := serve(t, s)
-		if err := protocol.Write(dial(), call); err != nil {
+		if err := wire.Write(dial(), call); err != nil {
 			t.Fatal(err)
 		}
 		select {

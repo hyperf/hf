@@ -111,7 +111,7 @@ def soak(out):
 
 
 def upgrade(out, base, stage):
-    run(out / "api.log", ["go", "run", "./internal/apicheck", "-base-root", str(base),
+    run(out / "api.log", ["go", "run", "./internal/apicheck", "-historical-renames", "-base-root", str(base),
                           "-check", "internal/apicheck/testdata/api.txt"])
     log = run(out / "install.log", ["bash", ".github/checks/cli/check-install.sh"],
               HF_UPGRADE_SOURCE=str(base), HF_UPGRADE_FROM=stage)

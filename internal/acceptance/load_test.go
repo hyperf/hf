@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hyperf/hf/application"
 	"github.com/hyperf/hf/contextx"
+	"github.com/hyperf/hf/httpserver"
 	"github.com/hyperf/hf/kernel"
 )
 
@@ -96,7 +96,7 @@ func exercise(t *testing.T, workers, repeats int) int {
 		t.Fatal(err)
 	}
 	server := make(chan error, 1)
-	go func() { server <- application.Serve(ctx, l, a.HTTP, a.Close, 10*time.Second) }()
+	go func() { server <- httpserver.Serve(ctx, l, a.HTTP, a.Close, 10*time.Second) }()
 	resume := sync.OnceFunc(func() { close(m.resume) })
 	defer resume()
 	base := "http://" + l.Addr().String()

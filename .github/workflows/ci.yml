@@ -779,12 +779,12 @@ jobs:
         run: make skills-orders
       - name: Exercise offline applications and both sides of the hftest upgrade
         run: bash .github/checks/cli/run-app-compat.sh
-      - name: Compare public declarations and type contracts
+      - name: Compare public declarations and type contracts after package moves
         env:
           GOWORK: 'off'
           GOTOOLCHAIN: local
         run: |
-          go run -mod=readonly ./internal/apicheck -base-root "$RUNNER_TEMP/pre-orm" -check internal/apicheck/testdata/api.txt
+          go run -mod=readonly ./internal/apicheck -historical-renames -base-root "$RUNNER_TEMP/pre-orm" -check internal/apicheck/testdata/api.txt
       - name: Require clean Go formatting
         run: test ! -s "$RUNNER_TEMP/format.diff"
 
@@ -824,12 +824,12 @@ jobs:
           git diff --name-only --diff-filter=ACMR -z "$base" HEAD -- '*.go' ':!archive/' | xargs -0 -r gofmt -d | tee "$RUNNER_TEMP/format.diff"
       - run: bash .github/checks/services/governance.sh core
       - run: bash .github/checks/services/governance.sh live
-      - name: Compare public declarations and type contracts
+      - name: Compare public declarations and type contracts after package moves
         env:
           GOWORK: 'off'
           GOTOOLCHAIN: local
         run: |
-          go run -mod=readonly ./internal/apicheck -base-root "$RUNNER_TEMP/pre-governance" -check internal/apicheck/testdata/api.txt
+          go run -mod=readonly ./internal/apicheck -historical-renames -base-root "$RUNNER_TEMP/pre-governance" -check internal/apicheck/testdata/api.txt
       - name: Require clean Go formatting
         run: test ! -s "$RUNNER_TEMP/format.diff"
 
@@ -861,12 +861,12 @@ jobs:
           git diff --name-only --diff-filter=ACMR -z "$base" HEAD -- '*.go' ':!archive/' | xargs -0 -r gofmt -d | tee "$RUNNER_TEMP/format.diff"
       - run: bash .github/checks/messaging/reliable-queue.sh core
       - run: bash .github/checks/messaging/reliable-queue.sh live
-      - name: Compare public declarations and type contracts
+      - name: Compare public declarations and type contracts after package moves
         env:
           GOWORK: 'off'
           GOTOOLCHAIN: local
         run: |
-          go run -mod=readonly ./internal/apicheck -base-root "$RUNNER_TEMP/pre-queue" -check internal/apicheck/testdata/api.txt
+          go run -mod=readonly ./internal/apicheck -historical-renames -base-root "$RUNNER_TEMP/pre-queue" -check internal/apicheck/testdata/api.txt
       - name: Require clean Go formatting
         run: test ! -s "$RUNNER_TEMP/format.diff"
 
@@ -898,12 +898,12 @@ jobs:
           git diff --name-only --diff-filter=ACMR -z "$base" HEAD -- '*.go' ':!archive/' | xargs -0 -r gofmt -d | tee "$RUNNER_TEMP/format.diff"
       - run: bash .github/checks/messaging/brokers.sh core
       - run: bash .github/checks/messaging/brokers.sh live
-      - name: Compare public declarations and type contracts
+      - name: Compare public declarations and type contracts after package moves
         env:
           GOWORK: 'off'
           GOTOOLCHAIN: local
         run: |
-          go run -mod=readonly ./internal/apicheck -base-root "$RUNNER_TEMP/pre-brokers" -check internal/apicheck/testdata/api.txt
+          go run -mod=readonly ./internal/apicheck -historical-renames -base-root "$RUNNER_TEMP/pre-brokers" -check internal/apicheck/testdata/api.txt
       - name: Require clean Go formatting
         run: test ! -s "$RUNNER_TEMP/format.diff"
 
@@ -935,12 +935,12 @@ jobs:
           git diff --name-only --diff-filter=ACMR -z "$base" HEAD -- '*.go' ':!archive/' | xargs -0 -r gofmt -d | tee "$RUNNER_TEMP/format.diff"
       - run: bash .github/checks/services/telemetry.sh core
       - run: bash .github/checks/services/telemetry.sh live
-      - name: Compare public declarations and type contracts
+      - name: Compare public declarations and type contracts after package moves
         env:
           GOWORK: 'off'
           GOTOOLCHAIN: local
         run: |
-          go run -mod=readonly ./internal/apicheck -base-root "$RUNNER_TEMP/pre-observe" -check internal/apicheck/testdata/api.txt
+          go run -mod=readonly ./internal/apicheck -historical-renames -base-root "$RUNNER_TEMP/pre-observe" -check internal/apicheck/testdata/api.txt
       - name: Require clean Go formatting
         run: test ! -s "$RUNNER_TEMP/format.diff"
 
@@ -975,12 +975,12 @@ jobs:
           git diff --name-only --diff-filter=ACMR -z "$base" HEAD -- '*.go' ':!archive/' | xargs -0 -r gofmt -d | tee "$RUNNER_TEMP/format.diff"
       - run: bash .github/checks/services/sentry.sh core
       - run: bash .github/checks/services/sentry.sh live
-      - name: Compare public declarations and type contracts
+      - name: Compare public declarations and type contracts after package moves
         env:
           GOWORK: 'off'
           GOTOOLCHAIN: local
         run: |
-          go run -mod=readonly ./internal/apicheck -base-root "$RUNNER_TEMP/pre-sentry" -check internal/apicheck/testdata/api.txt
+          go run -mod=readonly ./internal/apicheck -historical-renames -base-root "$RUNNER_TEMP/pre-sentry" -check internal/apicheck/testdata/api.txt
       - name: Require clean Go formatting
         run: test ! -s "$RUNNER_TEMP/format.diff"
 
@@ -1015,12 +1015,12 @@ jobs:
           git diff --name-only --diff-filter=ACMR -z "$base" HEAD -- '*.go' ':!archive/' | xargs -0 -r gofmt -d | tee "$RUNNER_TEMP/format.diff"
       - run: bash .github/checks/application/wiring.sh core
       - run: bash .github/checks/application/wiring.sh live
-      - name: Compare public declarations and type contracts
+      - name: Compare public declarations and type contracts after package moves
         env:
           GOWORK: 'off'
           GOTOOLCHAIN: local
         run: |
-          go run -mod=readonly ./internal/apicheck -base-root "$RUNNER_TEMP/pre-components" -check internal/apicheck/testdata/api.txt
+          go run -mod=readonly ./internal/apicheck -historical-renames -base-root "$RUNNER_TEMP/pre-components" -check internal/apicheck/testdata/api.txt
       - name: Require clean Go formatting
         run: test ! -s "$RUNNER_TEMP/format.diff"
 
@@ -1052,12 +1052,12 @@ jobs:
           git diff --name-only --diff-filter=ACMR -z "$base" HEAD -- '*.go' ':!archive/' | xargs -0 -r gofmt -d | tee "$RUNNER_TEMP/format.diff"
       - run: bash .github/checks/application/components.sh core
       - run: bash .github/checks/application/components.sh live
-      - name: Compare public declarations and type contracts
+      - name: Compare public declarations and type contracts after package moves
         env:
           GOWORK: 'off'
           GOTOOLCHAIN: local
         run: |
-          go run -mod=readonly ./internal/apicheck -base-root "$RUNNER_TEMP/pre-publish" -check internal/apicheck/testdata/api.txt
+          go run -mod=readonly ./internal/apicheck -historical-renames -base-root "$RUNNER_TEMP/pre-publish" -check internal/apicheck/testdata/api.txt
       - name: Require clean Go formatting
         run: test ! -s "$RUNNER_TEMP/format.diff"
 
@@ -1140,7 +1140,7 @@ jobs:
       - name: Verify Go 1.28 RC1
         if: matrix.go == '1.28.0-rc.1'
         run: test "$(go env GOVERSION)" = go1.28rc1
-      - name: Verify API compatibility with the accepted M36 revision
+      - name: Compare declarations after package moves with the accepted M36 revision
         env:
           GOWORK: 'off'
           GOTOOLCHAIN: local
@@ -1150,7 +1150,7 @@ jobs:
           git diff --check "$base" HEAD
           mkdir "$RUNNER_TEMP/m36"
           git archive "$base" | tar -x -C "$RUNNER_TEMP/m36"
-          go run -mod=readonly ./internal/apicheck -base-root "$RUNNER_TEMP/m36" -check internal/apicheck/testdata/api.txt
+          go run -mod=readonly ./internal/apicheck -historical-renames -base-root "$RUNNER_TEMP/m36" -check internal/apicheck/testdata/api.txt
       - name: Commit loss and invalidation recovery
         env:
           PGPASSWORD: m9test
@@ -1196,7 +1196,7 @@ jobs:
           git diff --check "$base" HEAD
           mkdir "$RUNNER_TEMP/m37"
           git archive "$base" | tar -x -C "$RUNNER_TEMP/m37"
-          go run -mod=readonly ./internal/apicheck -base-root "$RUNNER_TEMP/m37" -check internal/apicheck/testdata/api.txt
+          go run -mod=readonly ./internal/apicheck -historical-renames -base-root "$RUNNER_TEMP/m37" -check internal/apicheck/testdata/api.txt
       - name: Consul and Nacos partial registration and withdrawal
         run: PATH="$JAVA_HOME_21_X64/bin:$PATH" bash .github/checks/messaging/failover-registry.sh live
       - name: Offline broker contracts and revoked assignments
@@ -1236,7 +1236,7 @@ jobs:
         run: |
           mkdir "$RUNNER_TEMP/m40"
           git archive 24295d040ecec190323796abc43b4f1e36a3fcf1 | tar -x -C "$RUNNER_TEMP/m40"
-          go run -mod=readonly ./internal/apicheck -base-root "$RUNNER_TEMP/m40" -check internal/apicheck/testdata/api.txt
+          go run -mod=readonly ./internal/apicheck -historical-renames -base-root "$RUNNER_TEMP/m40" -check internal/apicheck/testdata/api.txt
       - name: Verify partition isolation and release
         run: |
           set -euo pipefail

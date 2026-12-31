@@ -13,8 +13,8 @@ import (
 	"example.org/demo/wired"
 	"github.com/hyperf/hf/di"
 	"github.com/hyperf/hf/queue"
+	"github.com/hyperf/hf/queue/redisjob"
 	"github.com/hyperf/hf/queue/redisstream"
-	"github.com/hyperf/hf/queue/reliable"
 	"github.com/hyperf/hf/telemetry"
 	"github.com/redis/go-redis/v9"
 )
@@ -61,7 +61,7 @@ func checkTraceDelivery(t *testing.T, producer, consumer string) {
 	d, err := redisstream.New(redisstream.Config{Client: c, Stream: stream, Group: "trace"})
 	must(err)
 	defer d.Close()
-	q, err := reliable.New(reliable.Config{Redis: c, Prefix: id, Driver: d, Handler: func(ctx context.Context, msg queue.Message) error {
+	q, err := redisjob.New(redisjob.Config{Redis: c, Prefix: id, Driver: d, Handler: func(ctx context.Context, msg queue.Message) error {
 		return handler(ctx, msg)
 	}, Attempts: 2, Timeout: 2 * time.Second, Lease: 5 * time.Second, Retention: time.Minute})
 	must(err)
@@ -83,7 +83,7 @@ func checkTraceDelivery(t *testing.T, producer, consumer string) {
 	must(q.Publish(ctx, original.Message))
 	changed, err := queue.NewMessage(id, m.Name, dispatch.Change{Title: "changed"})
 	must(err)
-	if err := q.Publish(ctx, changed); !errors.Is(err, reliable.ErrConflict) {
+	if err := q.Publish(ctx, changed); !errors.Is(err, redisjob.ErrConflict) {
 		t.Fatalf("conflicting intent %v", err)
 	}
 	consume := func(generation uint64, wantSuccess bool) {
@@ -138,7 +138,7 @@ func checkTraceDelivery(t *testing.T, producer, consumer string) {
 		}
 		must(q.ReplayAt(ctx, id, 0))
 		consume(1, true)
-		if err := q.ReplayAt(ctx, id, 0); !errors.Is(err, reliable.ErrConflict) {
+		if err := q.ReplayAt(ctx, id, 0); !errors.Is(err, redisjob.ErrConflict) {
 			t.Fatalf("stale replay: %v", err)
 		}
 	}

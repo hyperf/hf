@@ -16,16 +16,16 @@ import (
 	"golang.org/x/mod/semver"
 )
 
-//go:embed runtime.mod LICENSE.hyperf application/*.go aop/*.go aspect/*.go config/*.go contextx/*.go invocation/*.go di/*.go event/*.go kernel/*.go provider/*.go web/*.go pipeline/*.go all:templates
-//go:embed governance/*.go telemetry/*.go protocol/*.go rpc/*.go rpc/wire/*.go discovery/*.go configcenter/*.go httpclient/*.go
+//go:embed runtime.mod LICENSE.hyperf aop/*.go aspect/*.go config/*.go contextx/*.go invocation/*.go di/*.go event/*.go kernel/*.go provider/*.go web/*.go pipeline/*.go all:templates
+//go:embed governance/*.go telemetry/*.go rpc/*.go rpc/wire/*.go discovery/*.go configcenter/*.go httpclient/*.go
 //go:embed internal/errutil/*.go internal/jobwire/*.go internal/sqlparam/*.go queue/*.go queue/rabbit/*.go dag/*.go task/*.go process/*.go
 //go:embed queue/outbox/*.go queue/outbox/schema.sql queue/outbox/inbox.sql
 //go:embed collection/*.go snowflake/*.go openapi/*.go httpserver/*.go poolguard/mysqlsession/*.go
-//go:embed memory/*.go counter/*.go
+//go:embed counter/*.go
 //go:embed hftest/*.go hftest/factory/*.go hftest/fake/*.go
-//go:embed watcher/*.go carbon/*.go constants/*.go rpn/*.go translation/*.go view/*.go view/blade/*.go viewengine/*.go swagger/*.go filesystem/*.go elasticsearch/*.go scout/*.go data/tx.go data/transaction/*.go
-//go:embed database/*.go orm/*.go logger/*.go macroable/*.go macro/*.go codec/json/*.go serializer/*.go stringable/*.go validation/*.go resource/*.go
-//go:embed all:scaffold starter/catalog/*.go starter/tasks/*.go cache/*.go queue/redisstream/*.go queue/redisjob/*.go queue/reliable/*.go queue/reliable/transition.lua schedule/*.go
+//go:embed watcher/*.go carbon/*.go constants/*.go rpn/*.go translation/*.go view/*.go view/blade/*.go filesystem/*.go elasticsearch/*.go scout/*.go data/tx.go data/transaction/*.go
+//go:embed database/*.go orm/*.go logger/*.go macro/*.go codec/json/*.go stringable/*.go validation/*.go resource/*.go
+//go:embed all:scaffold starter/catalog/*.go starter/tasks/*.go cache/*.go queue/redisstream/*.go queue/redisjob/*.go queue/redisjob/transition.lua schedule/*.go
 //go:embed components/*/*.go sentry/*.go
 var sources embed.FS
 

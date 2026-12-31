@@ -99,7 +99,7 @@ def metrics(addr):
 
 
 def settled(job):
-    # The handler returns before reliable.Queue commits its state and XACKs.
+    # The handler returns before redisjob.Queue commits its state and XACKs.
     # Use Redis inline commands, so the runner needs no extra client software.
     prefix = "hf:observed:receipts"
     with socket.create_connection(("127.0.0.1", 16379), timeout=2) as conn:

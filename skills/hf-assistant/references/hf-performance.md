@@ -6,7 +6,7 @@ Attribute HF p99 regressions across locks, MySQL commits and Redis recovery.
 
 ## 实施步骤
 
-1. 固定二进制、池、存储、持久化、数据形态和请求到达率，交错跑基线与候选。分别定义启动、稳定、故障、恢复窗口，记录 CPU、RSS、成功、错误、超时和缺样。`memory.Local` 是进程内计数器，`memory.NewShared` 走 Redis，会引入额外依赖成本。
+1. 固定二进制、池、存储、持久化、数据形态和请求到达率，交错跑基线与候选。分别定义启动、稳定、故障、恢复窗口，记录 CPU、RSS、成功、错误、超时和缺样。`counter.Local` 是进程内计数器，`counter.NewShared` 走 Redis，会引入额外依赖成本。
 2. 按操作 ID 留单调时长和阶段起止，拆开分区锁、`db.Stats()` 等待增量、事务提交、Redis 池等待及实际调用。不要相加各阶段 p99。保留脱敏逐笔样本、样本分母和计算式，恢复相关性需单变量对照验证。
 
 ## 核验

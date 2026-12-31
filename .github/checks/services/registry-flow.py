@@ -73,7 +73,7 @@ def nodes(url):
 with ExitStack() as stack:
     if use_php:
         mux=stack.enter_context(start(php+["mux"],env))
-        subprocess.run(["go","test","-race","-count=1","-timeout=15s","-v","-run","^TestHyperfMultiplex$","./protocol"],
+        subprocess.run(["go","test","-race","-count=1","-timeout=15s","-v","-run","^TestHyperfMultiplex$","./rpc/wire"],
                        cwd=root,env=dict(env,M5_MULTIPLEX_ADDR=mux),timeout=180,check=True)
         upstream=stack.enter_context(start(php+["server","3"],env))
     settings=nodes(upstream) if use_php else env

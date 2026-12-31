@@ -15,7 +15,7 @@ import (
 	events "github.com/hyperf/hf/event"
 	"github.com/hyperf/hf/governance"
 	"github.com/hyperf/hf/queue"
-	"github.com/hyperf/hf/queue/reliable"
+	"github.com/hyperf/hf/queue/redisjob"
 	"github.com/hyperf/hf/rpc"
 	"github.com/hyperf/hf/sentry"
 	"github.com/hyperf/hf/telemetry"
@@ -24,9 +24,9 @@ import (
 )
 
 // The in-process ticket handoff controls broker timing. Job transitions and
-// expiry remain real Redis operations via the public reliable.Queue API.
+// expiry remain real Redis operations via the public redisjob.Queue API.
 type handoff struct {
-	q         *reliable.Queue
+	q         *redisjob.Queue
 	confirmed *journal
 }
 
@@ -44,7 +44,7 @@ func (*handoff) Close() error { return nil }
 
 type pump struct {
 	mu     sync.Mutex
-	q      *reliable.Queue
+	q      *redisjob.Queue
 	paused bool
 }
 
@@ -78,7 +78,7 @@ type answer struct {
 	Result    value
 }
 type counters struct {
-	Jobs                         reliable.Stats
+	Jobs                         redisjob.Stats
 	Sent, Dropped, Calls, Errors uint64
 	Ring                         int
 	Drops                        sentry.DropStats
@@ -105,7 +105,7 @@ func frontend() {
 	defer rdb.Close()
 	check := openLog("audit")
 	driver := &handoff{confirmed: openLog("confirmed")}
-	q, e := reliable.New(reliable.Config{Redis: rdb, Prefix: service, Driver: driver, Timeout: 400 * time.Millisecond, Lease: time.Second, Retention: 3 * time.Second, Attempts: 2, Handler: func(_ context.Context, m queue.Message) error {
+	q, e := redisjob.New(redisjob.Config{Redis: rdb, Prefix: service, Driver: driver, Timeout: 400 * time.Millisecond, Lease: time.Second, Retention: 3 * time.Second, Attempts: 2, Handler: func(_ context.Context, m queue.Message) error {
 		var id string
 		if json.Unmarshal(m.Payload, &id) != nil || id != m.ID || m.Generation != 0 {
 			return errors.New("bad audit payload")
@@ -202,7 +202,7 @@ func frontend() {
 	})
 	mux.HandleFunc("/_job", func(w http.ResponseWriter, r *http.Request) {
 		rec, e := q.Lookup(r.Context(), r.URL.Query().Get("id"))
-		if errors.Is(e, reliable.ErrNotFound) {
+		if errors.Is(e, redisjob.ErrNotFound) {
 			respond(w, "missing")
 			return
 		}

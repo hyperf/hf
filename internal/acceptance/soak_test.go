@@ -18,11 +18,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hyperf/hf/application"
 	"github.com/hyperf/hf/config"
 	"github.com/hyperf/hf/contextx"
 	"github.com/hyperf/hf/di"
 	"github.com/hyperf/hf/event"
+	"github.com/hyperf/hf/httpserver"
 	"github.com/hyperf/hf/invocation"
 	"github.com/hyperf/hf/kernel"
 	"github.com/hyperf/hf/queue"
@@ -314,7 +314,7 @@ func TestM18Soak(t *testing.T) {
 	s, ln := newSoakApp(t, slices.Max(levels))
 	ctx, cancel := context.WithCancel(contextx.New(t.Context()))
 	server := make(chan error, 1)
-	go func() { server <- application.Serve(ctx, ln, s.kernel.HTTP, s.kernel.Close, 10*time.Second) }()
+	go func() { server <- httpserver.Serve(ctx, ln, s.kernel.HTTP, s.kernel.Close, 10*time.Second) }()
 	shutdown := sync.OnceFunc(func() {
 		s.client.CloseIdleConnections()
 		cancel()

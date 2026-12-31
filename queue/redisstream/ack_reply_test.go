@@ -16,7 +16,7 @@ import (
 	"github.com/hyperf/hf/data"
 	"github.com/hyperf/hf/queue"
 	"github.com/hyperf/hf/queue/outbox"
-	"github.com/hyperf/hf/queue/reliable"
+	"github.com/hyperf/hf/queue/redisjob"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -123,11 +123,11 @@ func TestM41LostXACK(t *testing.T) {
 			if mode == "exclusive" {
 				makeDriver = NewExclusive
 			}
-			consumer := func(client redis.UniversalClient) (*Driver, *reliable.Queue) {
+			consumer := func(client redis.UniversalClient) (*Driver, *redisjob.Queue) {
 				t.Helper()
 				d, err := makeDriver(Config{Client: client, Stream: stream, Group: "billing"})
 				check(err)
-				q, err := reliable.New(reliable.Config{Redis: peer, Prefix: stream, Driver: d,
+				q, err := redisjob.New(redisjob.Config{Redis: peer, Prefix: stream, Driver: d,
 					Handler: inbox, Attempts: 2, Timeout: 3 * time.Second, Lease: 5 * time.Second, Retention: time.Minute})
 				check(err)
 				return d, q
@@ -148,7 +148,7 @@ func TestM41LostXACK(t *testing.T) {
 			fault.id = entries[0].ID
 			var ticket queue.Message
 			deliveries := 0
-			once := func(d *Driver, jobs *reliable.Queue) error {
+			once := func(d *Driver, jobs *redisjob.Queue) error {
 				run, stop := context.WithCancel(ctx)
 				defer stop()
 				return d.Consume(run, func(work context.Context, msg queue.Message) error {

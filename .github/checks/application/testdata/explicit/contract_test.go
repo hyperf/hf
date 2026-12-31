@@ -11,7 +11,7 @@ import (
 	"example.org/demo/modules/contract"
 	"example.org/demo/wired"
 	"github.com/hyperf/hf/hftest"
-	"github.com/hyperf/hf/swagger"
+	"github.com/hyperf/hf/openapi"
 )
 
 func TestPreviewContract(t *testing.T) {
@@ -50,13 +50,13 @@ func TestPreviewContract(t *testing.T) {
 		}
 	}
 	// Both typos must be rejected, even when the generated JSON would parse.
-	for _, mutate := range []func(*swagger.Operation){
-		func(op *swagger.Operation) { op.Body.Required = []string{"absent"} },
-		func(op *swagger.Operation) { op.Path = "/products/{sku}/{sku}" },
+	for _, mutate := range []func(*openapi.Operation){
+		func(op *openapi.Operation) { op.Body.Required = []string{"absent"} },
+		func(op *openapi.Operation) { op.Path = "/products/{sku}/{sku}" },
 	} {
 		op := contract.Operation()
 		mutate(&op)
-		if _, err := swagger.Generate("catalog", "1.0.0", op); err == nil {
+		if _, err := openapi.Generate("catalog", "1.0.0", op); err == nil {
 			t.Fatal("invalid schema accepted")
 		}
 	}

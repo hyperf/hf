@@ -7,7 +7,7 @@ Render localized HF pages and migrate supported Blade directives.
 ## 实施步骤
 
 1. `translation.New` 或 `translation.FromJSON` 建不可变目录，按请求传语言，`Get` 替换变量，`Choice` 按数量选择。`view.New` 预编译可信 HTML 模板，`Render` 只传所需数据，保留上下文转义。
-2. `blade.New` （`github.com/hyperf/hf/view/blade`）只转换受支持的输出、条件与包含指令，如 `{{ $name }}` 和 `@if($paid)`。不运行 PHP。迁移时先检查包含关系，避免循环和未解析引用。旧版本可继续使用 `viewengine.Blade`。
+2. `blade.New`（`github.com/hyperf/hf/view/blade`）只转换受支持的输出、条件与包含指令，如 `{{ $name }}` 和 `@if($paid)`。不运行 PHP。迁移时先检查包含关系，避免循环和未解析引用。
 
 ## 核验
 

@@ -4,7 +4,7 @@
 // Keep serialized PHP jobs on their own channel.
 //
 // For application jobs use [github.com/hyperf/hf/queue]. For delayed jobs
-// with Redis-backed state see [github.com/hyperf/hf/queue/reliable].
+// with Redis-backed state see [github.com/hyperf/hf/queue/redisjob].
 package async
 
 import (

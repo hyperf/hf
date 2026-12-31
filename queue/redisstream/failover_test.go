@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/hyperf/hf/queue"
-	"github.com/hyperf/hf/queue/reliable"
+	"github.com/hyperf/hf/queue/redisjob"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -103,7 +103,7 @@ func TestM37SentinelFailover(t *testing.T) {
 	msg, err := queue.NewMessage("invoice-42", "invoice", 75)
 	check(err)
 	business := 0
-	jobs := reliable.Config{
+	jobs := redisjob.Config{
 		Redis: client, Driver: d, Prefix: "ledger", Attempts: 2,
 		Timeout: 3 * time.Second, Lease: 5 * time.Second, Retention: 2 * time.Minute,
 		Handler: func(work context.Context, m queue.Message) error {
@@ -115,10 +115,10 @@ func TestM37SentinelFailover(t *testing.T) {
 			return client.Incr(work, m.ID).Err()
 		},
 	}
-	q, err := reliable.New(jobs)
+	q, err := redisjob.New(jobs)
 	check(err)
 	jobs.Redis, jobs.Handler, jobs.Driver = replica, nil, nil
-	observer, err := reliable.New(jobs)
+	observer, err := redisjob.New(jobs)
 	check(err)
 	check(q.Publish(ctx, msg))
 	if sent, err := q.Pump(ctx, 1); err != nil || sent != 1 {

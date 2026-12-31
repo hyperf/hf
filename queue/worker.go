@@ -88,7 +88,7 @@ func businessCause(err error) error {
 		switch e := node.(type) {
 		case *deliveryError:
 			return businessCause(e.cause)
-		case interface { // Preserve an explicit reliable.RetryAfter around a child failure.
+		case interface { // Preserve an explicit redisjob.RetryAfter around a child failure.
 			Unwrap() error
 			WithQueueCause(error) error
 		}:
