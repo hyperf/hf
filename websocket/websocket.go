@@ -235,5 +235,5 @@ func (s *Server) Shutdown(ctx context.Context) error {
 	}
 }
 
-// Drain integrates a directly mounted server with application.Serve.
+// Drain integrates a directly mounted server with httpserver.Serve.
 func (s *Server) Drain(ctx context.Context) error { return s.Shutdown(ctx) }

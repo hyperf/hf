@@ -260,5 +260,5 @@ func (p *Socket) dispatch(body string) error {
 	return p.conn.Write(ack)
 }
 
-// Drain integrates a directly mounted server with application.Serve.
+// Drain integrates a directly mounted server with httpserver.Serve.
 func (s *Server) Drain(ctx context.Context) error { return s.Shutdown(ctx) }

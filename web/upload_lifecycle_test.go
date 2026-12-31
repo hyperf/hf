@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hyperf/hf/application"
 	"github.com/hyperf/hf/di"
 	"github.com/hyperf/hf/event"
+	"github.com/hyperf/hf/httpserver"
 )
 
 func TestM21InterruptedUpload(t *testing.T) {
@@ -82,7 +82,7 @@ func TestM21InterruptedUpload(t *testing.T) {
 			}
 			done := make(chan error, 1)
 			go func() {
-				done <- application.Serve(ctx, ln, app, func() error {
+				done <- httpserver.Serve(ctx, ln, app, func() error {
 					closed.Add(1)
 					if released.Load() != 1 {
 						return errors.New("server closed before scope release")

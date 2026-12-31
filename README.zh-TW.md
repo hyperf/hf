@@ -57,7 +57,7 @@ curl -fsS http://127.0.0.1:9501/
 
 重新建置時，可用 [`hf build --force`](https://github.com/hyperf/hf-docs/blob/main/quick-start/cli.md#覆盖构建) 覆寫通過驗證的舊版建置產物。如需保留舊版本，請先將 `dist/` 移到其他位置。
 
-需要自訂 Go 套件名稱時，可用 [`hf make service --pkg billingapi billing`](https://github.com/hyperf/hf-docs/blob/main/quick-start/cli.md#单独指定生成包名) 保留原服務名稱。要查詢 JSON 編解碼、Blade 範本、RPC 訊框、Redis 作業或型別擴充的用法，請參閱[依用途選擇套件](https://github.com/hyperf/hf-docs/blob/main/api/go/README.md#选择应用入口)。
+需要自訂 Go 套件名稱時，可用 [`hf make service --pkg billingapi billing`](https://github.com/hyperf/hf-docs/blob/main/quick-start/cli.md#单独指定生成包名) 保留原服務名稱。要查詢 HTTP 監聽、JSON 編解碼、Blade 範本、RPC 訊框、Redis 作業或型別擴充的用法，請參閱[依用途選擇套件](https://github.com/hyperf/hf-docs/blob/main/api/go/README.md#选择应用入口)。
 
 ## AI 程式設計助手
 

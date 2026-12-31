@@ -17,10 +17,10 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/hyperf/hf/application"
 	"github.com/hyperf/hf/config"
 	"github.com/hyperf/hf/di"
 	"github.com/hyperf/hf/event"
+	"github.com/hyperf/hf/httpserver"
 	"github.com/hyperf/hf/invocation"
 	"github.com/hyperf/hf/web"
 )
@@ -36,7 +36,7 @@ type App struct {
 	Lifecycle *Lifecycle
 
 	runtime    config.Runtime
-	timeouts   application.HTTPTimeouts
+	timeouts   httpserver.HTTPTimeouts
 	drainDelay time.Duration
 	shutdown   shutdown
 	draining   atomic.Bool
@@ -365,5 +365,5 @@ func RunContext(ctx context.Context, a *App, args []string, output io.Writer) (e
 	}
 	stopDrain := context.AfterFunc(ctx, a.BeginDrain)
 	defer stopDrain()
-	return application.ServeWithTimeouts(ctx, ln, a.HTTP, nil, a.runtime.ShutdownGrace, a.timeouts)
+	return httpserver.ServeWithTimeouts(ctx, ln, a.HTTP, nil, a.runtime.ShutdownGrace, a.timeouts)
 }

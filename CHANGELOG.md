@@ -4,6 +4,7 @@
 
 以下功能需要使用当前主线源码，未包含在 `v0.1.0-beta.1` 候选包内。
 
+- `kernel` 通过 [`httpserver.ServeWithTimeouts`](https://github.com/hyperf/hf-docs/blob/main/api/go/application.md#httpserver) 托管 HTTP 服务，保留原有时限和停机顺序。自建监听器仍可用 `application`，两种入口共享类型和实现。HF Skills 1.2.46 同步更新。
 - 用 [`queue/redisjob`](https://github.com/hyperf/hf-docs/blob/main/api/go/queue.md#queueredisjob) 管理 Redis 作业状态，票据仍由 `queue.Driver` 投递。用 [`macro.Registry`](https://github.com/hyperf/hf-docs/blob/main/api/go/context.md#macro) 注册类型扩展。两者沿用 `queue/reliable` 和 `macroable` 的原类型，已有作业无需迁移。HF Skills 1.2.45 同步更新。
 - [`view/blade`](https://github.com/hyperf/hf-docs/blob/main/api/go/contracts.md#viewblade) 提供 `blade.New` 转换可信模板，[`rpc/wire`](https://github.com/hyperf/hf-docs/blob/main/api/go/rpc.md#rpcwire) 提供长度帧和多路复用。旧的 `viewengine.Blade` 和 `protocol` 入口仍可用，`Mux` 的类型身份和帧格式保持不变。
 - JSON 编解码推荐使用 [`codec/json`](https://github.com/hyperf/hf-docs/blob/main/api/go/utilities.md#codecjson)，包名为 `json`。与标准库同用时将 HF 包导入为 `hfjson`，调用 `hfjson.Decode[T]`。旧入口 `serializer` 仍可用，保留原错误信息和解码规则。HF Skills 1.2.44 同步更新。
