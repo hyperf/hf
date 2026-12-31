@@ -8,7 +8,7 @@ import (
 	"mime"
 	"net/http"
 
-	"github.com/hyperf/hf/serializer"
+	"github.com/hyperf/hf/codec/json"
 	"github.com/hyperf/hf/validation"
 )
 
@@ -29,7 +29,7 @@ func JSON(status int, value any) (Response, error) {
 	if status < 200 || status > 599 || status == 204 || status == 205 || status == 304 {
 		return Response{}, errors.New("web: status cannot carry JSON")
 	}
-	data, err := serializer.Encode(value)
+	data, err := json.Encode(value)
 	if err != nil {
 		return Response{}, err
 	}
@@ -61,7 +61,7 @@ func BindJSON[T any](r *http.Request, limit int64, form validation.FormRequest[T
 		}
 		return zero, &HTTPError{400, "cannot read JSON body"}
 	}
-	value, err := serializer.Decode[T](body)
+	value, err := json.Decode[T](body)
 	if err != nil {
 		return zero, &HTTPError{400, "invalid JSON body"}
 	}

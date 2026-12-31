@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hyperf/hf/protocol"
+	"github.com/hyperf/hf/rpc/wire"
 )
 
 // BeginTCPDrain permanently stops admission on all of this server's
@@ -37,7 +37,7 @@ func (s *Server) serveTCPConn(ctx context.Context, conn net.Conn, idle time.Dura
 		if conn.SetReadDeadline(time.Now().Add(idle)) != nil {
 			return
 		}
-		body, err := protocol.Read(conn)
+		body, err := wire.Read(conn)
 		if err != nil || ctx.Err() != nil {
 			return
 		}
@@ -56,7 +56,7 @@ func (s *Server) replyTCP(ctx context.Context, conn net.Conn, body []byte, idle 
 	if err := conn.SetWriteDeadline(time.Now().Add(idle)); err != nil {
 		return err
 	}
-	return protocol.Write(conn, reply)
+	return wire.Write(conn, reply)
 }
 
 func serveTCP(parent context.Context, ln net.Listener, limit int, idle time.Duration, serve func(context.Context, net.Conn)) error {
@@ -108,13 +108,13 @@ func Exchange(ctx context.Context, conn net.Conn, b []byte) ([]byte, error) {
 		}
 		_ = conn.SetDeadline(time.Time{})
 	}()
-	if err := protocol.Write(conn, b); err != nil {
+	if err := wire.Write(conn, b); err != nil {
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
 		return nil, err
 	}
-	reply, err := protocol.Read(conn)
+	reply, err := wire.Read(conn)
 	if err != nil && ctx.Err() != nil {
 		return nil, ctx.Err()
 	}

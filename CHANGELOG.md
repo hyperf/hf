@@ -4,6 +4,8 @@
 
 以下功能需要使用当前主线源码，未包含在 `v0.1.0-beta.1` 候选包内。
 
+- [`view/blade`](https://github.com/hyperf/hf-docs/blob/main/api/go/contracts.md#viewblade) 提供 `blade.New` 转换可信模板，[`rpc/wire`](https://github.com/hyperf/hf-docs/blob/main/api/go/rpc.md#rpcwire) 提供长度帧和多路复用。旧的 `viewengine.Blade` 和 `protocol` 入口仍可用，`Mux` 的类型身份和帧格式保持不变。
+- JSON 编解码推荐使用 [`codec/json`](https://github.com/hyperf/hf-docs/blob/main/api/go/utilities.md#codecjson)，包名为 `json`。与标准库同用时将 HF 包导入为 `hfjson`，调用 `hfjson.Decode[T]`。旧入口 `serializer` 仍可用，保留原错误信息和解码规则。HF Skills 1.2.44 同步更新。
 - 生成业务模块时可用 [`--pkg`](https://github.com/hyperf/hf-docs/blob/main/quick-start/cli.md#单独指定生成包名) 单独选择 Go 包名，避免多词命令与带下划线的命令占用同一目录。不指定时沿用原有路径。新增 [`openapi`、`counter`、`httpserver` 和 `poolguard/mysqlsession`](https://github.com/hyperf/hf-docs/blob/main/api/go/README.md#选择应用入口)。前三个入口与原包共享类型，最后一个由应用自行选择 MySQL 驱动。旧入口继续可用。HF Skills 1.2.43 同步更新。
 - HTTP JSON-RPC 在总期限到达后放弃迟到的回包，避免将它当作节点或服务恢复的依据。治理策略的退避也受剩余时间约束。写请求请先[核对实际结果](https://github.com/hyperf/hf-docs/blob/main/services/governance.md#判断超时后的调用结果)。HF Skills 1.2.42 同步更新。
 - Outbox 可用 [ReplayAt](https://github.com/hyperf/hf-docs/blob/main/services/queue.md#按审批代次重放-outbox-任务) 核对审批代次，旧 Replay 仍按 ID 操作。 HF Skills 1.2.41 同步更新。

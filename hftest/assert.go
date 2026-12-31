@@ -7,7 +7,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/hyperf/hf/serializer"
+	"github.com/hyperf/hf/codec/json"
 	"github.com/hyperf/hf/web"
 )
 
@@ -39,11 +39,11 @@ func AssertFieldError(t testing.TB, r *httptest.ResponseRecorder, field, code st
 	}
 }
 
-// DecodeJSON decodes one document using serializer.Decode without consuming r.
+// DecodeJSON decodes one document using [json.Decode] without consuming r.
 func DecodeJSON[T any](r *httptest.ResponseRecorder) (T, error) {
 	if r == nil || r.Body == nil {
 		var zero T
 		return zero, errors.New("hftest: missing response body")
 	}
-	return serializer.Decode[T](r.Body.Bytes())
+	return json.Decode[T](r.Body.Bytes())
 }

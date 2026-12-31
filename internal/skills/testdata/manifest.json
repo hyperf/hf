@@ -1,5 +1,5 @@
 {
-  "digest": "a1cd3f8e9fc8e8689c6bab140f921f6704c3f24515f8808781facca7ea6ea221",
+  "digest": "16373e6002de75f2232bdc4974471b1bf1135c49c6eb80d5a9938b8ed8fa3a90",
   "files": {
     "hf-assistant/SKILL.md": "126e0494a921b4e5a76ebb960565644221c46971fc4390343946f31aa774f9a7",
     "hf-assistant/references/example-database.md": "8dc77b1a8e17bb55ea96934d5e65d9a2a8c7806e11928bd35cced6bb9e2cba62",
@@ -46,15 +46,15 @@
     "hf-assistant/references/hf-realtime.md": "ec4bf129e369743baf0699543be8c4fb6fe08e16fc20b67b4881d5e0cedbc3a0",
     "hf-assistant/references/hf-redis.md": "236ef9266fa9120590d26e03de2f56a0f538f9cf5949b687002fdb965769b9b5",
     "hf-assistant/references/hf-response.md": "1288b05dcce8823d21b469185b1bf5472561836ae160a207bae74adf5204cd3a",
-    "hf-assistant/references/hf-rpc.md": "bae353ff77301ab0475ccbcb9c9707ccb5729ce7153cfc2e99d7d72bb00119f7",
+    "hf-assistant/references/hf-rpc.md": "19ba6e9de87e252690623eb1bb593e946eb01818e6ae9f693d4a4f7a105dd63e",
     "hf-assistant/references/hf-schedule.md": "f9fed78102ce10a36cb23045c5688d31e9ed6e5de68b275fe00dcaa87d1f049b",
     "hf-assistant/references/hf-search.md": "024465625649b097c888502d208afe8d893194717d4d2c8123566d71a78099ce",
     "hf-assistant/references/hf-sentry.md": "8cc7dbc95b341fed64834c79c6411faf60b77a0fa6a07d10acc1f916519022f2",
     "hf-assistant/references/hf-testing.md": "00d987f8f3327e7cbdda6eca4d4ef2b9907d6ac42a7965ee3b10194440ddfd61",
-    "hf-assistant/references/hf-toolkit.md": "809a2ac406910467317005b494114cc6ab5541366b3870551073c4e93b5c076a",
+    "hf-assistant/references/hf-toolkit.md": "c64ab4e901598e40edc5bdecbac6be01ed97db366ebfe91b64109d42df43df5a",
     "hf-assistant/references/hf-validation.md": "e2984b8755953d7f11ee75b2179bbe4b13f37c10b0b460927632e33de4363510",
-    "hf-assistant/references/hf-view.md": "ada8e8ba4579f5fd4febfb6b896a43269d828835073decc5c608304951093717",
+    "hf-assistant/references/hf-view.md": "31a04008cc26f68cac5d2c7659fbe1f263ede4767270279f2ae50e034f56d15e",
     "hf-assistant/references/hf-weaving.md": "7fe92154b23d3acd48708f21525a2176e3da7ae79ed92e15897e0827a3e77b8a"
   },
-  "version": "1.2.43"
+  "version": "1.2.44"
 }

@@ -147,6 +147,9 @@ func TestM16StarterSelection(t *testing.T) {
 		for path, want := range map[string]bool{
 			"framework/starter/catalog": st.ORM, "framework/queue/reliable/transition.lua": st.Queue,
 			"framework/queue/rabbit": st.Rabbit, "modules/app/rabbit.go": st.Rabbit,
+			"framework/codec/json": true, "framework/serializer": true,
+			"framework/view/blade": true, "framework/viewengine": true,
+			"framework/rpc/wire": true, "framework/protocol": true,
 			"framework/openapi": true, "framework/httpserver": true,
 			"framework/counter": st.Redis(), "framework/memory": st.Redis(),
 			"framework/poolguard/mysqlsession": true,

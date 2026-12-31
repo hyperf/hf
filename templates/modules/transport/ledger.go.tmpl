@@ -2,13 +2,13 @@ package transport
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
 
 	"github.com/hyperf/hf/logger"
 	"github.com/hyperf/hf/resource"
-	"github.com/hyperf/hf/serializer"
 	"github.com/hyperf/hf/web"
 	"{{module}}/modules/orders"
 )
@@ -88,6 +88,6 @@ func Receipt(ctx context.Context, args []string, ledger *orders.Ledger) (string,
 	if err != nil {
 		return "", err
 	}
-	data, err := serializer.Encode(resource.Project(record, project))
+	data, err := json.Marshal(resource.Project(record, project))
 	return string(data), err
 }

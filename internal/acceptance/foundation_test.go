@@ -6,9 +6,9 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/hyperf/hf/codec/json"
 	"github.com/hyperf/hf/logger"
 	"github.com/hyperf/hf/macroable"
-	"github.com/hyperf/hf/serializer"
 	"github.com/hyperf/hf/stringable"
 )
 
@@ -29,7 +29,7 @@ func TestFoundationReference(t *testing.T) {
 		Receipt                       Receipt
 		Cast                          int `json:"integer_from_string"`
 	}
-	php, err := serializer.Decode[reference](raw)
+	php, err := json.Decode[reference](raw)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,15 +54,15 @@ func TestFoundationReference(t *testing.T) {
 	if err != nil || tag != php.Macro || s.String() != php.Original || s.Trim().Length() != php.Length || s.Trim().Before("-").String() != php.Title || stringable.Value("order_line-item").Camel().String() != php.Camel {
 		t.Fatal("string or macro", tag, err)
 	}
-	data, err := serializer.Encode(Receipt{ID: "9007199254740993", Amount: "10.00"})
+	data, err := json.Encode(Receipt{ID: "9007199254740993", Amount: "10.00"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	v, err := serializer.Decode[Receipt](data)
+	v, err := json.Decode[Receipt](data)
 	if err != nil || !reflect.DeepEqual(v, php.Receipt) {
 		t.Fatal(v, err)
 	}
-	if _, err = serializer.Decode[int]([]byte(`"42"`)); err == nil || php.Cast != 42 {
+	if _, err = json.Decode[int]([]byte(`"42"`)); err == nil || php.Cast != 42 {
 		t.Fatal("expected PHP scalar cast difference")
 	}
 	t.Log("logger identity, Unicode, bound macro and JSON agree. PHP scalar cast accepted, typed Go JSON rejected")

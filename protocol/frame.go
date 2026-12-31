@@ -1,5 +1,6 @@
 // Package protocol implements Hyperf JsonLengthPacker and multiplex/socket
 // binary framing. It deliberately treats payloads as opaque bytes.
+// New callers can use [github.com/hyperf/hf/rpc/wire] with the same Mux and errors.
 package protocol
 
 import (

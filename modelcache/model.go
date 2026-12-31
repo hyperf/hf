@@ -7,9 +7,9 @@ import (
 	"time"
 
 	"github.com/hyperf/hf/cache"
+	"github.com/hyperf/hf/codec/json"
 	"github.com/hyperf/hf/database"
 	"github.com/hyperf/hf/orm"
-	"github.com/hyperf/hf/serializer"
 )
 
 // Model requires a lossless JSON representation for fields used by readers.
@@ -84,12 +84,12 @@ func (m *Model[T, K]) Find(ctx context.Context, s *database.Session, id K, load 
 		if err != nil {
 			return nil, err
 		}
-		return serializer.Encode(v)
+		return json.Encode(v)
 	})
 	if err != nil {
 		return zero, err
 	}
-	v, err := serializer.Decode[*T](raw)
+	v, err := json.Decode[*T](raw)
 	if err != nil {
 		return zero, err
 	}

@@ -7,11 +7,11 @@ Render localized HF pages and migrate supported Blade directives.
 ## 实施步骤
 
 1. `translation.New` 或 `translation.FromJSON` 建不可变目录，按请求传语言，`Get` 替换变量，`Choice` 按数量选择。`view.New` 预编译可信 HTML 模板，`Render` 只传所需数据，保留上下文转义。
-2. `viewengine.Blade` 只转换受支持的输出、条件与包含指令，如 `{{ $name }}` 和 `@if($paid)`。不运行 PHP，先列出包含关系，拒绝循环、未解析引用、原始输出和不支持的表达式。
+2. `blade.New` （`github.com/hyperf/hf/view/blade`）只转换受支持的输出、条件与包含指令，如 `{{ $name }}` 和 `@if($paid)`。不运行 PHP。迁移时先检查包含关系，避免循环和未解析引用。旧版本可继续使用 `viewengine.Blade`。
 
 ## 核验
 
-在目标版本运行 `go doc github.com/hyperf/hf/viewengine.Blade`，确认模板集合和渲染器接口，另用小样本验证语法。
+在目标版本运行 `go doc github.com/hyperf/hf/view/blade.New`，确认模板集合和渲染器接口，另用小样本验证语法。
 
 ## 场景一 · 并发多语言
 
@@ -23,7 +23,7 @@ Render localized HF pages and migrate supported Blade directives.
 ## 场景二 · 包含边界
 
 - 前置 主模板包含子模板，子模板含条件输出。
-- 操作 用 `viewengine.Blade(files)` 预编译再 Render。删除子模板重测，另把输出改成 `{!! $name !!}`。
+- 操作 用 `blade.New(files)` 预编译再 Render。删除子模板重测，另把输出改成 `{!! $name !!}`。
 - 预期 正常嵌套可渲染，缺引用在编译或渲染时显式失败，原始输出被拒。
 - 失败与清理 记录模板名和不支持位置，恢复可信模板，勿通过跳过转义修复。
 

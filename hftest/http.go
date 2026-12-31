@@ -9,7 +9,7 @@ import (
 	"net/url"
 	"strings"
 
-	"github.com/hyperf/hf/serializer"
+	"github.com/hyperf/hf/codec/json"
 )
 
 // Do serves a single incoming request, such as one from httptest.NewRequest,
@@ -31,7 +31,7 @@ func (c *Client) JSON(ctx context.Context, method, target string, body any) (*ht
 		strings.HasPrefix(target, "//") || strings.ContainsAny(target, " #\\") {
 		return nil, errors.New("hftest: invalid JSON request")
 	}
-	data, err := serializer.Encode(body)
+	data, err := json.Encode(body)
 	if err != nil {
 		return nil, errors.New("hftest: JSON encoding failed")
 	}

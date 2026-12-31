@@ -7,7 +7,7 @@ Transform HF collections and serialize decimal values, times and Snowflake IDs.
 ## 实施步骤
 
 1. 先用 `stringable.Value(s).Trim().Upper()` 规范 SKU，`collection.Filter` 后按仓 `GroupBy`，再 `Chunk`。`KeyBy` 同键保留最后值，不能替代分组。用 `constants.New` 集中状态文案，`macroable.Registry` 的扩展明确重名策略。
-2. `rpn.Calculate("7 2 /", nil, 2)` 使用十进制。`carbon.New(t.UTC())` 截到微秒，序列化用 `serializer.Encode` 和 `serializer.Decode[T]`。给 `snowflake.New(dc, worker)` 分配不冲突的节点号，调用 `Next(ctx)` 后保留字符串精度。
+2. `rpn.Calculate("7 2 /", nil, 2)` 使用十进制。`carbon.New(t.UTC())` 截到微秒，JSON 编解码用 `github.com/hyperf/hf/codec/json` 的 `json.Encode` 和 `json.Decode[T]`。同一文件还用标准库 `encoding/json` 时，把 HF 包导入为 `hfjson`，调用 `hfjson.Decode[T]`。旧运行时仍可用 `serializer`。给 `snowflake.New(dc, worker)` 分配不冲突的节点号，调用 `Next(ctx)` 后保留字符串精度。
 
 ## 核验
 

@@ -12,7 +12,7 @@ import (
 	"github.com/hyperf/hf/constants"
 	"github.com/hyperf/hf/rpn"
 	"github.com/hyperf/hf/translation"
-	"github.com/hyperf/hf/viewengine"
+	"github.com/hyperf/hf/view/blade"
 )
 
 func TestHyperfPresentation(t *testing.T) {
@@ -48,7 +48,7 @@ func TestHyperfPresentation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	renderer, err := viewengine.Blade(map[string]string{
+	renderer, err := blade.New(map[string]string{
 		"order": `<p>@if($paid){{ $name }}@else unpaid @endif</p>`,
 		"link":  `<a href="{{ $url }}">link</a>`,
 	})

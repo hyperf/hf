@@ -57,18 +57,25 @@ package main
 
 import (
     "context"
+    "encoding/json"
     "net/http/httptest"
     "strconv"
     "strings"
     "testing"
     "example.org/pinned/wired"
     "github.com/hyperf/hf/application"
+    hfjson "github.com/hyperf/hf/codec/json"
     "github.com/hyperf/hf/counter"
     "github.com/hyperf/hf/graphql"
     "github.com/hyperf/hf/httpserver"
     "github.com/hyperf/hf/memory"
     "github.com/hyperf/hf/openapi"
     "github.com/hyperf/hf/poolguard/mysqlsession"
+    "github.com/hyperf/hf/protocol"
+    "github.com/hyperf/hf/rpc/wire"
+    "github.com/hyperf/hf/view/blade"
+    "github.com/hyperf/hf/viewengine"
+    "github.com/hyperf/hf/serializer"
     "github.com/hyperf/hf/swagger"
     "github.com/hyperf/hf/hftest"
     "github.com/hyperf/hf/hftest/factory"
@@ -84,7 +91,17 @@ var (
     _ *memory.Local = (*counter.Local)(nil)
     _ *swagger.Operation = (*openapi.Operation)(nil)
     _ = mysqlsession.WithTenant
+    _ *protocol.Mux = (*wire.Mux)(nil)
+    _ = blade.New
+    _ = viewengine.Blade
 )
+
+func TestJSONImports(t *testing.T) {
+    raw, err := serializer.Encode(json.Number("9007199254740993"))
+    if err != nil { t.Fatal(err) }
+    n, err := hfjson.Decode[any](raw)
+    if err != nil || n != json.Number("9007199254740993") { t.Fatal(n, err) }
+}
 
 func TestPinnedApp(t *testing.T) {
     t.Setenv("HF_ORDER_DIR", t.TempDir())

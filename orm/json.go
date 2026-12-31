@@ -4,7 +4,7 @@ import (
 	"database/sql/driver"
 	"errors"
 
-	"github.com/hyperf/hf/serializer"
+	"github.com/hyperf/hf/codec/json"
 )
 
 // JSON binds a typed JSON document through database/sql. Valid is false
@@ -27,7 +27,7 @@ func (j *JSON[T]) Scan(src any) error {
 	default:
 		return errors.New("orm: expected a JSON document")
 	}
-	value, err := serializer.Decode[T](raw)
+	value, err := json.Decode[T](raw)
 	if err != nil {
 		return err
 	}
@@ -39,7 +39,7 @@ func (j JSON[T]) Value() (driver.Value, error) {
 	if !j.Valid {
 		return nil, nil
 	}
-	b, err := serializer.Encode(j.Data)
+	b, err := json.Encode(j.Data)
 	if err != nil {
 		return nil, err
 	}

@@ -13,7 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/hyperf/hf/invocation"
-	"github.com/hyperf/hf/protocol"
+	"github.com/hyperf/hf/rpc/wire"
 )
 
 // MultiplexRequest keeps Hyperf's positional or named arguments and metadata
@@ -153,7 +153,7 @@ func (s *MultiplexServer) serveConn(parent context.Context, conn net.Conn, limit
 		if ctx.Err() != nil {
 			return
 		}
-		if conn.SetWriteDeadline(time.Now().Add(idle)) != nil || protocol.WritePacket(conn, channel, data) != nil {
+		if conn.SetWriteDeadline(time.Now().Add(idle)) != nil || wire.WritePacket(conn, channel, data) != nil {
 			// A partial frame makes the stream unusable. Wake the reader too.
 			cancel()
 			conn.Close()
@@ -163,7 +163,7 @@ func (s *MultiplexServer) serveConn(parent context.Context, conn net.Conn, limit
 		if conn.SetReadDeadline(time.Now().Add(idle)) != nil {
 			return
 		}
-		channel, body, err := protocol.ReadPacket(conn)
+		channel, body, err := wire.ReadPacket(conn)
 		if err != nil || ctx.Err() != nil {
 			return
 		}

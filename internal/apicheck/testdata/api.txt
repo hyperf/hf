@@ -146,6 +146,8 @@ carbon	func (Time).AddDays(n int) Time
 carbon	func (Time).MarshalJSON() ([]byte, error)
 carbon	func New(t time.Time) Time
 carbon	type Time struct
+codec/json	func Decode[T any](data []byte) (T, error)
+codec/json	func Encode(value any) ([]byte, error)
 collection	field Group.Items []T
 collection	field Group.Key K
 collection	func Chunk[T any](items []T, size int) [][]T
@@ -1206,6 +1208,15 @@ rpc	type MultiplexServer struct
 rpc	type Reply struct
 rpc	type Server struct
 rpc	var ErrProtocol error
+rpc/wire	const MaxFrame untyped int = 2097152
+rpc/wire	func NewMux(conn net.Conn, limit int) (*Mux, error)
+rpc/wire	func Read(r io.Reader) ([]byte, error)
+rpc/wire	func ReadPacket(r io.Reader) (uint32, []byte, error)
+rpc/wire	func Write(w io.Writer, b []byte) error
+rpc/wire	func WritePacket(w io.Writer, id uint32, body []byte) error
+rpc/wire	type Mux = protocol.Mux
+rpc/wire	var ErrBusy error
+rpc/wire	var ErrFrame error
 rpn	func Calculate(expr string, bindings map[string]string, scale int) (string, error)
 rpn	var ErrBinding error
 rpn	var ErrDivision error
@@ -1527,6 +1538,7 @@ validation	var ErrUnauthorized error
 view	func (*Renderer).Render(name string, data any) (string, error)
 view	func New(files map[string]string) (*Renderer, error)
 view	type Renderer struct
+view/blade	func New(files map[string]string) (*view.Renderer, error)
 viewengine	func Blade(files map[string]string) (*view.Renderer, error)
 watcher	field Config.Child process.Config
 watcher	field Config.Debounce time.Duration
