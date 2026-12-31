@@ -14,7 +14,9 @@ unset HF_HTTP_ADDR HF_HTTP_MAX_JSON_BYTES HF_SHUTDOWN_GRACE HF_ORDER_DIR
 module=github.com/hyperf/hf
 version=$(cat VERSION)
 go version
-go mod download golang.org/x/mod github.com/graphql-go/graphql
+# Seed the file proxy with the CLI and optional consumer dependencies,
+# including the transitive Redis client dependencies of counter.
+go list -mod=readonly -deps ./cmd/hf ./graphql ./counter >/dev/null
 go run ./internal/modproxy . "$work/proxy" "$version"
 echo "module zip passed x/mod validation"
 python3 -B .github/checks/cli/check-module.py --zip "$work/proxy/$module/@v/$version.zip"

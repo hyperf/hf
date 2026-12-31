@@ -44,6 +44,23 @@ func TestM17ServiceRollback(t *testing.T) {
 	must(run([]string{"new", "--preset", "minimal", root, "example.org/tiny"}))
 	unchanged := snapshot()
 	modules := filepath.Join(root, "modules")
+	checkRemoved := func(names ...string) {
+		t.Helper()
+		for _, name := range names {
+			if _, err := os.Lstat(filepath.Join(modules, name)); !os.IsNotExist(err) {
+				t.Fatalf("partial module %s, stat error %v", name, err)
+			}
+		}
+	}
+	// The service itself can occupy the directory needed by the second
+	// transport. Give the caller an actionable hint and undo both writes.
+	err := run([]string{"make", "service", "--pkg", "hfjobs", "greeting", root})
+	if !errors.Is(err, os.ErrExist) || !strings.Contains(err.Error(), "--pkg") {
+		t.Fatalf("missing package conflict hint: %v", err)
+	}
+	checkRemoved("hfjobs", "hfrpc")
+	unchanged()
+
 	occupied := filepath.Join(modules, "hfjobs")
 	must(os.Mkdir(occupied, 0755))
 	const user = "package hfjobs\nconst Keep = true\n"
@@ -51,16 +68,12 @@ func TestM17ServiceRollback(t *testing.T) {
 
 	// The RPC binding has to succeed before resolution can reach the job.
 	create := []string{"make", "service", "greeting", root}
-	err := run(create)
+	err = run(create)
 	var missing *compiler.MissingBindingError
 	if !errors.As(err, &missing) || missing.Type != "*"+hf.Framework+"/queue.Registry" || !errors.Is(err, os.ErrExist) {
 		t.Fatalf("wanted conflict while installing the second transport, got %v", err)
 	}
-	for _, name := range []string{"hfrpc", "service_greeting"} {
-		if _, err := os.Lstat(filepath.Join(modules, name)); !os.IsNotExist(err) {
-			t.Fatalf("partial module %s, stat error %v", name, err)
-		}
-	}
+	checkRemoved("hfrpc", "service_greeting")
 	if string(read("modules/hfjobs/entry.go")) != user {
 		t.Fatal("user module was overwritten")
 	}
