@@ -7,7 +7,7 @@ import (
 	"unsafe"
 
 	"github.com/hyperf/hf/aop"
-	"github.com/hyperf/hf/aop/runtime"
+	"github.com/hyperf/hf/aop/internal/runtime"
 )
 
 type config struct {
@@ -146,8 +146,7 @@ func Run(ctx context.Context, aspect aop.Aspect, opts ...Option) error {
 	c.written = make([]bool, len(c.zero))
 	c.resetResults()
 
-	frame := runtime.StartFull(&c.meta, c.recv, c.written, nil, ctx, c.call, c.slots...)
+	frame := runtime.StartFull((*runtime.Meta)(&c.meta), c.recv, c.written, nil, ctx, c.call, c.slots...)
 	defer frame.Close()
-	p := frame.Point()
-	return aspect.Process(ctx, p)
+	return aspect.Process(ctx, aop.Point(frame.Point()))
 }

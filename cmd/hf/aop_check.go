@@ -66,7 +66,7 @@ func runAOPCheck(w io.Writer, args []string) error {
 			r.Strict = true
 		case arg == "--json" && !asJSON && r.Pattern == "":
 			asJSON = true
-		case r.Pattern == "" && strings.TrimSpace(arg) != "" && !strings.HasPrefix(arg, "-") && !strings.HasSuffix(arg, ".go"):
+		case r.Pattern == "" && strings.TrimSpace(arg) != "" && !strings.HasPrefix(arg, "-") && !aopcompiler.IsGoFile(".", arg):
 			r.Pattern = arg
 		default:
 			return errors.New("usage: " + aopCheckUsage)
@@ -75,18 +75,16 @@ func runAOPCheck(w io.Writer, args []string) error {
 	if r.Pattern == "" {
 		r.Pattern = "./..."
 	}
-	// Keep workspace binding selection, but resolve it offline. Package
-	// discovery stays in module mode so Go cannot write go.work.sum.
+	// Discovery stays in module mode to avoid writing go.work.sum. Still
+	// diagnose legacy bindings in an explicitly selected workspace.
 	work := applicationWork()
 	err := withOfflineQueryGo(".", func() error {
-		if work == "off" {
-			return r.inspect(nil)
+		if filepath.IsAbs(work) {
+			if err := aopcompiler.CheckLegacyBindings(filepath.Dir(work)); err != nil {
+				return err
+			}
 		}
-		roots, err := aopcompiler.BindingRoots(".", work)
-		if err != nil {
-			return err
-		}
-		return r.inspect(roots)
+		return r.inspect()
 	})
 	if err != nil {
 		r.problem("analysis", err.Error())
@@ -110,18 +108,19 @@ func (r *aopCheckReport) problem(code, message string) {
 	r.Diagnostics = append(r.Diagnostics, aopDiagnostic{"error", code, message})
 }
 
-func (r *aopCheckReport) inspect(roots []string) error {
+func (r *aopCheckReport) inspect() error {
 	cwd, err := os.Getwd()
 	if err != nil {
 		return err
 	}
 	// Do not request export data until the wrappers are checked. Missing or
 	// obsolete methods can prevent compilation of the entire application.
-	out, err := goOutput(".", "list", "-e", "-deps", "-json=Dir,ImportPath,Module,GoFiles,CgoFiles,DepOnly,Error", "--", r.Pattern)
+	out, err := goOutput(".", "list", "-e", "-deps", "-json=Dir,Name,ImportPath,Module,GoFiles,CgoFiles,DepOnly,Error", "--", r.Pattern)
 	if err != nil {
 		return err
 	}
 	var units []compiler.SourcePackage
+	var entry string
 	dec := json.NewDecoder(bytes.NewReader(out))
 	for dec.More() {
 		var pkg struct {
@@ -153,6 +152,9 @@ func (r *aopCheckReport) inspect(roots []string) error {
 			return fmt.Errorf("expected packages in the main module, got %q", pkg.ImportPath)
 		}
 		r.Packages++
+		if pkg.Name == "main" {
+			entry = r.Pattern
+		}
 		dir, err := filepath.Rel(cwd, pkg.Dir)
 		if err != nil {
 			return err
@@ -199,7 +201,12 @@ func (r *aopCheckReport) inspect(roots []string) error {
 			r.Diagnostics = append(r.Diagnostics, aopDiagnostic{"warning", "dependency_binding", b.Message})
 		}
 	}
-	hooks, err := aopcompiler.BindingsAt(cwd, nil, roots, r.Pattern)
+	// A single executable must see the same rules as its actual build.
+	// Library queries and module-wide checks also find callers' bindings.
+	if r.Packages != 1 || r.Pattern == "./..." {
+		entry = ""
+	}
+	hooks, err := aopcompiler.BindingsFrom(cwd, nil, entry, r.Pattern)
 	if err != nil {
 		return err
 	}

@@ -7,13 +7,19 @@ Generate, explain and test HF compile-time AOP bindings and Match exclusions.
 ## 实施步骤
 
 1. 确认 `go doc github.com/hyperf/hf/aop` 与构建工具匹配。先 `hf aop gen --dry-run --style struct --name Audit ./modules/catalog Reader.ReadOne`，核对写入范围后去掉 --dry-run。先用显式 `aop.Weave`，批量 `aop.Match("Reader.Read*")` 须检查误命中及 `Exclude`。泛型可选声明或精确实例，含方括号的参数用单引号包裹。
-2. 用 `hf aop check --json ./modules/catalog` 核对 `compile` 中每条绑定的目标、优先级和 `required`。默认仅提示可选绑定。若项目要求逐条防止漏织入，运行 `hf aop check --strict ./modules/catalog`。业务源码中的 `aop.Require(...)` 支持一次包住多条 `aop.Weave`，未织入时在包初始化触发 panic。原生 `go build` 忽略 `.hf/aop` 下的绑定，外部 `Require` 无法拦截这种遗漏。
-3. 看 `hf aop explain ./modules/catalog Reader.ReadOne` 的优先级、访问槽位与是否 `dynamic` 降档，`hf aop preview ./modules/catalog Reader.ReadOne` 的入口，`hf aop usages ./modules/catalog Audit` 的反向引用。切面统一实现 `Process(ctx, p)`，可用 `p.Proceed()` 继续或串行重试。
-4. 在可回退副本试 `hf aop sync ./modules/catalog`。本地包同时有源码和外部绑定时，先用 `sync --check` 检查合并后的切面顺序，`sync` 和 `clean` 只更新本模块真实源文件中的注释。注释仅供审查，用 `hf test -race -count=1 ./...`（等价于 `hf go test -race -count=1 ./...`）和实际构建验证。
+2. 用 `hf aop check --json ./modules/catalog` 核对 `compile` 中每条绑定的目标、优先级和 `required`。默认仅提示可选绑定。若项目要求逐条防止漏织入，运行 `hf aop check --strict ./modules/catalog`。业务源码中的 `aop.Require(...)` 支持一次包住多条本包或跨包 `aop.Weave`，原生 Go 构建出的程序加载该包时会因未织入而 panic。
+3. 看 `hf aop explain [-from PATTERN] [PACKAGE] <target>` 的优先级、访问槽位与是否 `dynamic` 降档，`hf aop preview` 的入口，`hf aop usages` 的反向引用。切面统一实现 `Process(ctx, p)`，可用 `p.Proceed()` 继续或串行重试。
+4. 在可回退副本试 `hf aop sync ./modules/catalog`。本地包同时有包内和跨包绑定时，先用 `sync --check` 检查合并后的切面顺序，`sync` 和 `clean` 只更新本模块真实源文件中的注释。注释仅供审查，用 `hf test -race -count=1 ./...`（等价于 `hf go test -race -count=1 ./...`）和实际构建验证。
 
-外部组件能注册入口，并不保证其内部目标可以织入。检查 `dependency_binding`，按最近的 `go.mod` 核对模块归属。需要无侵入织入第三方或外部包时，在应用根目录的 `.hf/aop/<import-path>/bind.go` 声明绑定，或让组件显式调用切面逻辑。显式运行 `hf go run -trimpath ./standalone/main.go` 时，先检查 `standalone` 是否有独立的 `go.mod`。源文件的模块归属决定是否应用包内规则，改变 `TMPDIR` 不会改变归属。保持构建标签与 `CGO_ENABLED` 一致，实际运行构建产物核对业务输出。
+跨包规则写在构建入口直接或间接导入的应用包里。导出方法用 `aop.Weave((*pkg.Type).Method, ...)`。批量匹配或选择未导出方法时，用 `aop.Match("Repo.Read*").In("example.org/shop/store").Exclude("Repo.ReadAll")`。`In` 接受编译期字符串常量，最多调用一次，与 `Exclude` 顺序不限。目标包必须在构建依赖中。切面和注解可引用字面量、本包基本类型常量（含 `time.Duration` 等导出具名基础类型常量）、本地或重导出类型别名及独立包的导出符号，避免目标包反向依赖声明包。
 
-同一个独立组件包里，仅织入应用明确声明的外部规则。默认使用模块的 `.hf/aop`。显式设置 `GOWORK=auto` 或 `go.work` 绝对路径时，也检查工作区的绑定目录。两个不同目录都有 `bind.go` 时先消除冲突，再检查和构建。
+用 `hf aop check --strict --json ./cmd/api` 校验一个实际的 `main` 包，并用 `hf aop explain -from ./cmd/api ./store Read` 核对目标。检查库包会反查指向它的绑定，`./...` 扫描整个模块。多个入口共享某个目标包且跨包规则不一致时，按 `run separately` 提示分开构建或测试。生成 `-coverprofile=cover.out` 后用 `go tool cover -func=cover.out` 检查报告。
+
+精确泛型实参中的匿名嵌入字段要保留名称和类型。遇到 `cannot preserve embedded field` 时，使用两包都能引用的类型，或把绑定移回目标包。跨包构造在目标包的 `init()` 前执行，避免直接读取目标包在 `init()` 中设置的变量。优先使用常量、独立配置包或动态注解提供者。目标位于 `GOMODCACHE` 时，命令行和 `GOFLAGS` 中均不能设置 `-modfile`。
+
+从旧版升级时，迁移规则后将旧 `.hf/aop/` 绑定文件移出项目。外部组件的自有规则不会随导入自动织入，包括组件对其他包的绑定。检查 `dependency_binding` 并核对最近的 `go.mod`。必选规则会阻止生成和构建，可选规则默认警告，严格检查会拒绝。将绑定移到应用入口可达的应用包。显式运行 `hf go run -trimpath ./standalone/main.go` 时也要确认源文件归属。标准库、`aop` 及其测试和内部实现包不可作为跨包目标。
+
+业务代码只导入 `github.com/hyperf/hf/aop`。原来从 `aop/runtime` 引用的 `Point`、`Meta`、`UnhandledError` 已移入 `aop`，切面单测用 `aop/aoptest` 的 `Run`。
 
 用 `aop.SetValue(p, value)` 写首项，用 `aop.SetResult(p, index, value)` 写指定项。不要用参数、结果槽或闭包具名返回值传出 `Point`，也不要把捕获它的闭包交给无法确认同步执行的回调。
 
@@ -27,9 +33,11 @@ Generate, explain and test HF compile-time AOP bindings and Match exclusions.
 
 若 CLI 提示应用仍在使用旧版绑定，先用 `hf version` 与 `go list -f '{{.Dir}}' github.com/hyperf/hf/aop` 核对应用实际使用的版本。同步迁移旧规则、CLI 和运行时，或暂时用匹配的旧 CLI。保留一条能观察切面效果的业务断言，并分别验证首次构建和只改跨包辅助函数后的增量构建。
 
-绑定嵌入类型提升的方法时，选择声明该方法的接收者。go-redis v9.17.3 使用 `cmdable.Get`，可用 `hf aop explain github.com/redis/go-redis/v9 cmdable.Get` 核对，注意流水线同样会命中。检查含 cgo 的本地文件要核对真实源文件的快照，并在 `-coverpkg=./...` 下确认独立模块没有误织入。
+先核对接收者。go-redis v9.17.3 可以直接绑定 `(*redis.Client).Pipelined`。`Get` 由嵌入的 `cmdable` 提升，直接绑定提升方法时会直接给出声明接收者或 `aop.Match("cmdable.Get").In("github.com/redis/go-redis/v9")` 修正提示，客户端和流水线都会命中。若入口在 `./cmd/api`，用 `hf aop explain -from ./cmd/api github.com/redis/go-redis/v9 cmdable.Get` 核对。检查含 cgo 的本地文件要核对真实源文件的快照，并在 `-coverpkg=./...` 下确认独立模块没有误织入。
 
-先用 `hf help aop check` 和 `hf help aop gen` 确认目标版本支持相应开关。静态检查仅覆盖当前构建条件选中的本地包与激活的 `.hf/aop` 绑定。用实际产物测试放行和拒绝路径。
+升级第三方库时，对照原生与织入产物的结果、错误和未选中调用。精确泛型实例要用另一类型验证排除行为。在 HF 源码根目录可用 `make test-aop-clients` 对照十五个库及 `gorm/gen` 生成代码，需启用 cgo 和竞态检测。
+
+先用 `hf help aop check` 和 `hf help aop gen` 确认目标版本支持相应开关。静态检查仅覆盖当前构建条件选中的本地包与激活的跨包绑定。用实际产物测试放行和拒绝路径。
 
 ## 场景一 · 审计覆盖
 
@@ -40,7 +48,7 @@ Generate, explain and test HF compile-time AOP bindings and Match exclusions.
 
 ## 场景二 · 快照漂移
 
-- 前置 已有两个切面及同步快照，记录非标记区域摘要。
+- 前置 同一目标已有包内和跨包切面及同步快照，记录非标记区域摘要。
 - 操作 改变同一方法两个切面的执行顺序，运行 `hf aop sync --check ./modules/catalog`，再同步和复查。另试对泛型函数生成切面。
 - 预期 检查发现过期且不改源码，同步后通过。泛型目标模板能编译并织入，精确实例不影响其他实例。
 - 失败与清理 只在本次副本用 `hf aop clean ./modules/catalog` 清理标记块，核对非标记内容后恢复。

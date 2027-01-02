@@ -131,10 +131,12 @@ soak:
 test-component-examples:
 	bash .github/checks/application/component-examples.sh
 
-.PHONY: test-aop
+.PHONY: test-aop test-aop-clients
 test-aop:
 	GOWORK=off GOTOOLCHAIN=local go test -race -count=1 -mod=readonly ./weaving ./internal/aopcompiler
 	GOWORK=off GOTOOLCHAIN=local go test -race -count=1 -mod=readonly -run '^(TestAOP|TestToolHelp|TestListToolCommands)' ./cmd/hf
+test-aop-clients:
+	bash .github/checks/application/check-aop-clients.sh
 
 .PHONY: annotations annotations-redis
 annotations:

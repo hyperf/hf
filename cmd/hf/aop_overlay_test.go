@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,7 +9,7 @@ import (
 	"testing"
 )
 
-func TestAOPExternalBindings(t *testing.T) {
+func TestAOPCrossPackageBindings(t *testing.T) {
 	if testing.Short() {
 		t.Skip("requires child Go builds")
 	}
@@ -29,26 +28,20 @@ func TestAOPExternalBindings(t *testing.T) {
 		}
 		return path
 	}
-	for _, path := range []string{".hf/aop", ".hf/aop/example.org"} {
-		t.Run("symlink/"+path, func(t *testing.T) {
-			link := filepath.Join(app, path)
-			mkdir(filepath.Dir(link))
-			dest := t.TempDir()
-			if path != ".hf/aop" {
-				dest = filepath.Join(dest, "missing")
-			}
-			if err := os.Symlink(dest, link); err != nil {
-				t.Skipf("symlinks not available: %v", err)
-			}
-			defer os.Remove(link)
-			for _, args := range [][]string{
-				{"check"}, {"go", "build", "."}, {"test", "."}, {"build"},
-				{"aop", "explain", ".", "main"}, {"aop", "sync", "--check"}, {"aop", "gen", "--dry-run", "main"},
-			} {
-				runCmdFail(t, app, bin, filepath.FromSlash(path), args...)
-			}
-		})
-	}
+
+	// Legacy .hf/aop bindings fail fast with a clear migration error across commands.
+	t.Run("legacy .hf/aop rejected", func(t *testing.T) {
+		legacy := mkdir(filepath.Join(app, ".hf/aop/example.org/app"))
+		writeTestFile(t, legacy, "bind.go", "package main\n")
+		defer os.RemoveAll(filepath.Join(app, ".hf"))
+		for _, args := range [][]string{
+			{"check"}, {"go", "build", "."}, {"test", "."}, {"build"},
+			{"aop", "explain", ".", "main"}, {"aop", "sync", "--check"}, {"aop", "gen", "--dry-run", "main"},
+		} {
+			runCmdFail(t, app, bin, ".hf/aop bindings are no longer supported", args...)
+		}
+	})
+
 	componentPlanProxy(t, dir)
 	lib := mkdir(filepath.Join(dir, "lib"))
 	writeTestFile(t, lib, "go.mod", "module example.org/lib\n\ngo 1.16\n")
@@ -58,58 +51,55 @@ func hidden(n int) int { return n }
 `)
 	runCmd(t, app, "go", "mod", "edit", "-require=example.org/lib@v0.0.0", "-replace=example.org/lib=../lib", "-require=example.org/addons@v1.2.3")
 	runCmd(t, app, "go", "mod", "download", "example.org/addons")
+
+	// Independent aspects package (no dependency on lib or addons).
+	writeTestFile(t, mkdir(filepath.Join(app, "aspects")), "aspects.go", `package aspects
+import ("context"; "github.com/hyperf/hf/aop")
+func Double(_ context.Context, p aop.Point) error {
+	aop.SetArg(p, "n", 2*aop.Arg[int](p, "n"))
+	return p.Proceed()
+}
+func WrapConfig(_ context.Context, p aop.Point) error {
+	aop.SetValue(p, map[string]any{"ok": true})
+	return nil
+}
+`)
 	writeTestFile(t, app, "main.go", `package main
 import ("example.org/addons/shared"; "example.org/lib")
 func main() { println(len(shared.ConfigProvider()), lib.Run(2)) }
 `)
-	// No application source imports aop. Both rules live entirely under .hf.
-	base := filepath.Join(app, ".hf/aop/example.org")
-	writeTestFile(t, mkdir(filepath.Join(base, "lib")), "bind.go", `//go:build go1.26
-
-package lib
-import ("context"; "github.com/hyperf/hf/aop")
-func double(_ context.Context, p aop.Point) error {
-	aop.SetArg(p, "n", 2*aop.Arg[int](p, "n"))
-	return p.Proceed()
-}
-var _ = aop.Require(aop.Weave(hidden, aop.WithAspect(aop.Func(double))))
-`)
-	const binding = `package shared
-import ("context"; "github.com/hyperf/hf/aop")
-func wrap(_ context.Context, p aop.Point) error {
-	aop.SetValue(p, map[string]any{"ok": true})
-	return nil
-}
-var _ = aop.Require(aop.Weave(ConfigProvider, aop.WithAspect(aop.Func(wrap))))
+	const libRule = `package main
+import ("example.org/app/aspects"; "github.com/hyperf/hf/aop")
+const libTarget = "example.org/lib"
+var _ = aop.Require(aop.Weave(aop.Match("hidden").In(libTarget), aop.WithAspect(aop.Func(aspects.Double))))
 `
-	target := mkdir(filepath.Join(base, "addons/shared"))
-	writeTestFile(t, target, "bind.go", binding)
+	const sharedRule = `package main
+import ("example.org/addons/shared"; "example.org/app/aspects"; "github.com/hyperf/hf/aop")
+var _ = aop.Require(aop.Weave(shared.ConfigProvider, aop.WithAspect(aop.Func(aspects.WrapConfig))))
+`
+	writeTestFile(t, app, "bind_lib.go", libRule)
+	writeTestFile(t, app, "bind_shared.go", sharedRule)
+
 	want := func(expected, program string, args ...string) {
 		t.Helper()
 		if got := strings.TrimSpace(runCmd(t, app, program, args...)); got != expected {
 			t.Fatalf("%s %v: got %q, want %q", program, args, got, expected)
 		}
 	}
+
+	// Native go build now panics at startup because aop.Require lives in ordinary Go source!
 	native := filepath.Join(dir, "native.exe")
 	runCmd(t, app, "go", "build", "-o", native, ".")
-	want("0 2", native)
+	runCmdFail(t, app, native, "required weaving was not applied")
+
 	runCmd(t, app, bin, "generate", ".")
-	for _, cmd := range []string{"check", "doctor"} {
-		out := filepath.ToSlash(runCmd(t, app, bin, cmd, "."))
-		for _, message := range []string{".hf/aop/example.org/lib/bind.go:9:", ".hf/aop/example.org/addons/shared/bind.go:7:", "aop.Require", "go build", "go mod tidy"} {
-			if !strings.Contains(out, message) {
-				t.Fatalf("%s: missing %q: %s", cmd, message, out)
-			}
-		}
-		if cmd == "doctor" && !strings.Contains(out, "aop OK") {
-			t.Fatal(out)
-		}
-	}
-	out := runCmd(t, app, bin, "check", "--json", ".")
-	var result struct{ Data struct{ Warnings []string } }
-	if err := json.Unmarshal([]byte(out), &result); err != nil || len(result.Data.Warnings) != 2 {
+	if out := runCmd(t, app, bin, "doctor", "."); !strings.Contains(out, "aop OK") {
 		t.Fatal(out)
 	}
+	if out := runCmd(t, app, bin, "aop", "check", "--strict", "--json"); !strings.Contains(out, `"required":true`) || !strings.Contains(out, "bind_shared.go") || !strings.Contains(out, "bind_lib.go") {
+		t.Fatalf("unexpected aop check output: %s", out)
+	}
+
 	want("1 4", bin, "go", "run", ".")
 	want("1 4", bin, "run", "probe")
 	runCmd(t, app, bin, "build", ".")
@@ -125,211 +115,39 @@ func TestWoven(t *testing.T) {
 }
 `)
 	runCmd(t, app, bin, "test", "-coverpkg=example.org/lib,example.org/addons/shared", "-count=1", ".")
-	t.Run("explain", func(t *testing.T) {
+
+	t.Run("explain and usages report original source location", func(t *testing.T) {
 		out := runCmd(t, app, bin, "aop", "explain", "example.org/addons/shared", "ConfigProvider")
-		if !strings.Contains(out, "wrap") || !strings.Contains(filepath.ToSlash(out), ".hf/aop/example.org/addons/shared/bind.go") {
+		if !strings.Contains(out, "aspects.WrapConfig") || !strings.Contains(filepath.ToSlash(out), "bind_shared.go:3") {
 			t.Fatal(out)
 		}
+		usageOut := runCmd(t, app, bin, "aop", "usages", "aspects.WrapConfig")
+		if !strings.Contains(usageOut, "example.org/addons/shared.ConfigProvider") || !strings.Contains(filepath.ToSlash(usageOut), "bind_shared.go:3") {
+			t.Fatal(usageOut)
+		}
 	})
-	writeTestFile(t, target, "bind.go", "//go:build enabled\n\n"+binding)
+
+	// Build tag toggles activate/deactivate cross-package bindings cleanly.
+	writeTestFile(t, app, "bind_shared.go", "//go:build enabled\n\n"+sharedRule)
 	want("0 4", bin, "go", "run", ".")
 	want("1 4", bin, "go", "run", "-tags=enabled", ".")
-	writeTestFile(t, target, "bind.go", strings.Replace(binding, "ConfigProvider", "Missing", 1))
+	// Unknown target symbol in cross-package Match fails check.
+	missing := strings.Replace(sharedRule, `"example.org/addons/shared"; `, "", 1)
+	writeTestFile(t, app, "bind_shared.go", strings.Replace(missing, "shared.ConfigProvider", `aop.Match("Missing").In("example.org/addons/shared")`, 1))
 	runCmdFail(t, app, bin, "Missing", "check", ".")
-	if err := os.Remove(filepath.Join(target, "bind.go")); err != nil {
+	if err := os.Remove(filepath.Join(app, "bind_shared.go")); err != nil {
 		t.Fatal(err)
 	}
 	want("0 4", bin, "go", "run", ".")
-	writeTestFile(t, target, "bind.go", binding)
+	writeTestFile(t, app, "bind_shared.go", sharedRule)
 	want("1 4", bin, "go", "run", ".")
 	runCmd(t, app, "go", "mod", "verify")
-	want("0 2", "go", "run", ".")
 
-	// Switch the same bindings from local replacement to a workspace sibling.
+	// Switch lib from local replace to a workspace sibling.
 	runCmd(t, app, "go", "mod", "edit", "-dropreplace=example.org/lib", "-droprequire=example.org/lib")
 	runCmd(t, dir, "go", "work", "init", "./my app", "./lib")
-	if err := os.Rename(filepath.Join(app, ".hf"), filepath.Join(dir, ".hf")); err != nil {
-		t.Fatal(err)
-	}
 	t.Setenv("GOWORK", filepath.Join(dir, "go.work"))
 	want("1 4", bin, "go", "run", ".")
-	want("0 2", "go", "run", ".")
-
-	t.Run("explicit files", func(t *testing.T) {
-		t.Setenv("GOWORK", "off")
-		root, err := filepath.Abs("../..")
-		if err != nil {
-			t.Fatal(err)
-		}
-		basic := mkdir(filepath.Join(dir, "basic"))
-		writeTestFile(t, basic, "go.mod", "module example.org/basic\n\ngo 1.26.0\n\nrequire github.com/hyperf/hf v0.0.0\n\nreplace github.com/hyperf/hf => "+filepath.ToSlash(root)+"\n")
-		writeTestFile(t, basic, "main.go", `package main
-import ("fmt"; "os")
-func Add(n int) int { return n + 1 }
-func main() {
-	if len(os.Args) > 1 {
-		fmt.Println(Add(1), os.Args[1])
-		return
-	}
-	fmt.Println(Add(1))
-}
-`)
-		// Unselected sibling file in the same directory must never be compiled implicitly.
-		writeTestFile(t, basic, "unused.go", "package main\nfunc init() { panic(\"unused file compiled\") }\n")
-		writeTestFile(t, basic, "main_test.go", `package main
-import "testing"
-func TestAdd(t *testing.T) {
-	if got := Add(1); got != 12 {
-		t.Fatalf("Add(1) = %d, want 12", got)
-	}
-}
-`)
-		writeTestFile(t, basic, "ext_test.go", `package main_test
-import "testing"
-func TestExternalOnly(t *testing.T) {}
-`)
-		// External binding imports a local package that declares its own AOP rule,
-		// ensuring transitive dependencies introduced by bind.go also get runtime imports.
-		policyDir := mkdir(filepath.Join(basic, "policy"))
-		writeTestFile(t, policyDir, "policy.go", `package policy
-import ("context"; "github.com/hyperf/hf/aop")
-type Tag struct{}
-func Trace(_ context.Context, p aop.Point) error {
-	aop.SetArg(p, "n", aop.Arg[int](p, "n")+10)
-	return p.Proceed()
-}
-var _ = aop.OnAnnotation[Tag](aop.Func(Trace))
-`)
-		const bindSrc = `package main
-import (
-	"example.org/basic/policy"
-	"github.com/hyperf/hf/aop"
-)
-var _ = aop.Require(aop.Weave(Add, aop.WithAnnotation(policy.Tag{})))
-`
-		bindDir := mkdir(filepath.Join(basic, ".hf/aop/example.org/basic"))
-		writeTestFile(t, bindDir, "bind.go", bindSrc)
-
-		checkBasic := func(expected string, args ...string) {
-			t.Helper()
-			if got := strings.TrimSpace(runCmd(t, basic, bin, args...)); got != expected {
-				t.Fatalf("hf %v: got %q, want %q", args, got, expected)
-			}
-		}
-		checkBasic("12", "go", "run", "main.go")
-		checkBasic("12 arg1", "go", "run", "main.go", "arg1")
-		byFile := filepath.Join(dir, "basic-by-file.exe")
-		runCmd(t, basic, bin, "go", "build", "-o", byFile, "main.go")
-		if got := strings.TrimSpace(runCmd(t, basic, byFile)); got != "12" {
-			t.Fatalf("built binary: got %q, want 12", got)
-		}
-		runCmd(t, basic, bin, "test", "-count=1", "main.go", "main_test.go")
-		runCmd(t, basic, bin, "test", "-cover", "-count=1", "main.go", "main_test.go")
-		runCmd(t, basic, bin, "test", "-count=1", "ext_test.go")
-
-		// Same-package test file with its own AOP declaration coexists with external binding.
-		writeTestFile(t, basic, "local_test.go", `package main
-import ("context"; "testing"; "github.com/hyperf/hf/aop")
-func plusOne(_ context.Context, p aop.Point) error {
-	aop.SetArg(p, "n", aop.Arg[int](p, "n")+1)
-	return p.Proceed()
-}
-var _ = aop.Weave(Add, aop.WithAspect(aop.Func(plusOne)))
-func TestAddBoth(t *testing.T) {
-	if got := Add(1); got != 13 {
-		t.Fatalf("Add(1) = %d, want 13", got)
-	}
-}
-`)
-		runCmd(t, basic, bin, "test", "-count=1", "main.go", "local_test.go")
-
-		// Partial file selection missing a symbol referenced by bind.go must fail rather than return unwoven 2.
-		writeTestFile(t, basic, "helper.go", "package main\nimport \"fmt\"\nfunc main() { fmt.Println(2) }\n")
-		runCmdFail(t, basic, bin, "undefined: Add", "go", "run", "helper.go")
-
-		// Build-ignored standalone script in the bound directory keeps its own semantics.
-		writeTestFile(t, basic, "script.go", "//go:build ignore\n\npackage main\nimport \"fmt\"\nfunc main() { fmt.Println(\"script\") }\n")
-		checkBasic("script", "go", "run", "script.go")
-
-		// Unrelated package inside the same module is unaffected by example.org/basic's binding.
-		otherDir := mkdir(filepath.Join(basic, "other"))
-		writeTestFile(t, otherDir, "main.go", "package main\nimport \"fmt\"\nfunc Add(n int) int { return n + 1 }\nfunc main() { fmt.Println(Add(1)) }\n")
-		checkBasic("2", "go", "run", "./other/main.go")
-
-		// Library package with external binding imported by a co-located //go:build ignore script.
-		libpkg := mkdir(filepath.Join(basic, "libpkg"))
-		writeTestFile(t, libpkg, "lib.go", "package libpkg\nfunc Val(n int) int { return n + 1 }\n")
-		writeTestFile(t, libpkg, "gen.go", `//go:build ignore
-
-package main
-import ("fmt"; "example.org/basic/libpkg")
-func main() { fmt.Println(libpkg.Val(1)) }
-`)
-		writeTestFile(t, mkdir(filepath.Join(basic, "dynhelp")), "help.go", `package dynhelp
-import "github.com/hyperf/hf/aop"
-func Bump(p aop.Point) error {
-	aop.SetArg(p, "n", aop.Arg[int](p, "n")+10)
-	return p.Proceed()
-}
-`)
-		writeTestFile(t, mkdir(filepath.Join(basic, ".hf/aop/example.org/basic/libpkg")), "bind.go", `package libpkg
-import ("context"; "example.org/basic/dynhelp"; "github.com/hyperf/hf/aop")
-func bumpLib(_ context.Context, p aop.Point) error {
-	return dynhelp.Bump(p)
-}
-var _ = aop.Require(aop.Weave(Val, aop.WithAspect(aop.Func(bumpLib))))
-`)
-		checkBasic("12", "go", "run", "./libpkg/gen.go")
-		if explained := runCmd(t, basic, bin, "aop", "explain", "./libpkg", "Val"); !strings.Contains(explained, "dynamic (dynhelp.Bump)") {
-			t.Fatalf("expected dynamic fallback in explain for external binding:\n%s", explained)
-		}
-
-		// -C from outside the module (including through a symlink), plus symlinked explicit path and symlinked cwd.
-		if got := strings.TrimSpace(runCmd(t, dir, bin, "go", "run", "-C", basic, "main.go", "via-C")); got != "12 via-C" {
-			t.Fatalf("-C run: got %q, want 12 via-C", got)
-		}
-		link := filepath.Join(dir, "basic-link")
-		if err := os.Symlink(basic, link); err == nil {
-			runCmd(t, dir, bin, "test", "-C", link, "-count=1", "main.go", "main_test.go")
-			if got := strings.TrimSpace(runCmd(t, basic, bin, "go", "run", filepath.Join(link, "main.go"))); got != "12" {
-				t.Fatalf("symlink path run: got %q, want 12", got)
-			}
-			if got := strings.TrimSpace(runCmd(t, link, bin, "go", "run", "main.go")); got != "12" {
-				t.Fatalf("symlink cwd run: got %q, want 12", got)
-			}
-		}
-
-		// Local AOP binding in an explicit file combined with an external binding must not shadow zz_hf_aop_rt.go.
-		writeTestFile(t, basic, "local_aop.go", `package main
-import ("context"; "github.com/hyperf/hf/aop")
-func bump(_ context.Context, p aop.Point) error {
-	aop.SetArg(p, "n", aop.Arg[int](p, "n")+100)
-	return p.Proceed()
-}
-var _ = aop.Weave(Add, aop.WithAspect(aop.Func(bump)))
-`)
-		checkBasic("112", "go", "run", "main.go", "local_aop.go")
-
-		// Build tag toggle: disabled tag falls back to plain behavior; enabled tag weaves again.
-		writeTestFile(t, bindDir, "bind.go", "//go:build enabled\n\n"+bindSrc)
-		checkBasic("2", "go", "run", "main.go")
-		checkBasic("102", "go", "run", "main.go", "local_aop.go")
-		checkBasic("12", "go", "run", "-tags=enabled", "main.go")
-		runCmd(t, basic, bin, "test", "-tags=enabled", "-count=1", "main.go", "main_test.go")
-
-		// Workspace sibling explicit file runs via CompileExternal even when invoked from another module.
-		writeTestFile(t, bindDir, "bind.go", bindSrc)
-		sibling := mkdir(filepath.Join(dir, "sibling"))
-		writeTestFile(t, sibling, "go.mod", "module example.org/sibling\n\ngo 1.26.0\n")
-		writeTestFile(t, sibling, "s.go", "package sibling\n")
-		workDir := mkdir(filepath.Join(dir, "ws"))
-		writeTestFile(t, workDir, "go.work", "go 1.26.0\n\nuse (\n\t../basic\n\t../sibling\n)\n")
-		writeTestFile(t, mkdir(filepath.Join(workDir, ".hf/aop/example.org/basic")), "bind.go", bindSrc)
-		t.Setenv("GOWORK", filepath.Join(workDir, "go.work"))
-		if got := strings.TrimSpace(runCmd(t, sibling, bin, "go", "run", "../basic/main.go", "ws-arg")); got != "12 ws-arg" {
-			t.Fatalf("workspace sibling explicit file: got %q, want 12 ws-arg", got)
-		}
-	})
 
 	t.Run("inactive binding keeps warm cache", func(t *testing.T) {
 		t.Setenv("GOWORK", "off")
@@ -340,31 +158,31 @@ var _ = aop.Weave(Add, aop.WithAspect(aop.Func(bump)))
 		}
 		cacheApp := mkdir(filepath.Join(dir, "cache-app"))
 		writeTestFile(t, cacheApp, "go.mod", "module example.org/cacheapp\n\ngo 1.26.0\n\nrequire github.com/hyperf/hf v0.0.0\n\nreplace github.com/hyperf/hf => "+filepath.ToSlash(root)+"\n")
-		writeTestFile(t, cacheApp, "main.go", "package main\nimport (\"fmt\"; \"example.org/cacheapp/sub\")\nfunc Add(n int) int { return n + 1 }\nfunc main() { fmt.Println(Add(1), sub.Val()) }\n")
-		activeDir := mkdir(filepath.Join(cacheApp, ".hf/aop/example.org/cacheapp"))
-		const activeBind = `package main
+		writeTestFile(t, mkdir(filepath.Join(cacheApp, "asp")), "asp.go", `package asp
 import ("context"; "github.com/hyperf/hf/aop")
 func Trace(_ context.Context, p aop.Point) error {
 	aop.SetArg(p, "n", aop.Arg[int](p, "n")+10)
 	return p.Proceed()
 }
-var _ = aop.Require(aop.Weave(Add, aop.WithAspect(aop.Func(Trace))))
-`
-		writeTestFile(t, activeDir, "bind.go", activeBind)
-		subDir := mkdir(filepath.Join(cacheApp, "sub"))
-		writeTestFile(t, subDir, "sub.go", "package sub\nfunc Val() int { return 1 }\n")
-		inactiveDir := mkdir(filepath.Join(cacheApp, ".hf/aop/example.org/cacheapp/sub"))
-		const inactiveBind = `//go:build inactive
-
-package sub
-import ("context"; "github.com/hyperf/hf/aop")
 func Bump(_ context.Context, p aop.Point) error {
 	aop.SetValue(p, 99)
 	return nil
 }
-var _ = aop.Weave(Val, aop.WithAspect(aop.Func(Bump)))
+`)
+		writeTestFile(t, mkdir(filepath.Join(cacheApp, "sub")), "sub.go", "package sub\nfunc Val() int { return 1 }\n")
+		writeTestFile(t, cacheApp, "main.go", `package main
+import ("fmt"; "example.org/cacheapp/asp"; "example.org/cacheapp/sub"; "github.com/hyperf/hf/aop")
+func Add(n int) int { return n + 1 }
+var _ = aop.Require(aop.Weave(Add, aop.WithAspect(aop.Func(asp.Trace))))
+func main() { fmt.Println(Add(1), sub.Val()) }
+`)
+		const inactiveBind = `//go:build inactive
+
+package main
+import ("example.org/cacheapp/asp"; "example.org/cacheapp/sub"; "github.com/hyperf/hf/aop")
+var _ = aop.Weave(sub.Val, aop.WithAspect(aop.Func(asp.Bump)))
 `
-		writeTestFile(t, inactiveDir, "bind.go", inactiveBind)
+		writeTestFile(t, cacheApp, "bind_sub.go", inactiveBind)
 
 		outBin := filepath.Join(dir, "cacheapp.exe")
 		countCompiles := func(args ...string) int {
@@ -378,7 +196,6 @@ var _ = aop.Weave(Val, aop.WithAspect(aop.Func(Bump)))
 			}
 			return count
 		}
-		// Warm the build cache.
 		runCmd(t, cacheApp, bin, "go", "build", "-o", outBin, ".")
 		if got := strings.TrimSpace(runCmd(t, cacheApp, outBin)); got != "12 1" {
 			t.Fatalf("warm build: got %q, want 12 1", got)
@@ -386,12 +203,12 @@ var _ = aop.Weave(Val, aop.WithAspect(aop.Func(Bump)))
 		if n := countCompiles("go", "build", "-x", "-o", outBin, "."); n != 0 {
 			t.Fatalf("warm rebuild compiled %d packages, want 0", n)
 		}
-		// Editing a comment in an inactive binding must keep the cache warm (0 compiles).
-		writeTestFile(t, inactiveDir, "bind.go", inactiveBind+"// comment change\n")
+		// Editing a comment in an inactive build-tagged cross-package rule keeps cache warm.
+		writeTestFile(t, cacheApp, "bind_sub.go", inactiveBind+"// comment change\n")
 		if n := countCompiles("go", "build", "-x", "-o", outBin, "."); n != 0 {
 			t.Fatalf("inactive binding edit triggered %d compiles, want 0", n)
 		}
-		// Toggling the build tag on must activate the binding and update behavior; toggling off reverts.
+		// Enabling the build tag weaves sub.Val; disabling reverts.
 		runCmd(t, cacheApp, bin, "go", "build", "-tags=inactive", "-o", outBin, ".")
 		if got := strings.TrimSpace(runCmd(t, cacheApp, outBin)); got != "12 99" {
 			t.Fatalf("enabled inactive tag: got %q, want 12 99", got)
@@ -400,19 +217,18 @@ var _ = aop.Weave(Val, aop.WithAspect(aop.Func(Bump)))
 		if got := strings.TrimSpace(runCmd(t, cacheApp, outBin)); got != "12 1" {
 			t.Fatalf("disabled inactive tag: got %q, want 12 1", got)
 		}
-		// Modifying the active binding must invalidate the cache and update behavior.
-		writeTestFile(t, activeDir, "bind.go", strings.Replace(activeBind, "+10", "+20", 1))
+		// Updating the cross-package rule body invalidates the cache accurately.
+		writeTestFile(t, cacheApp, "bind_sub.go", strings.Replace(inactiveBind, "//go:build inactive\n\n", "", 1))
 		runCmd(t, cacheApp, bin, "go", "build", "-o", outBin, ".")
-		if got := strings.TrimSpace(runCmd(t, cacheApp, outBin)); got != "22 1" {
-			t.Fatalf("active binding update: got %q, want 22 1", got)
+		if got := strings.TrimSpace(runCmd(t, cacheApp, outBin)); got != "12 99" {
+			t.Fatalf("activated cross binding: got %q, want 12 99", got)
 		}
-		// Deleting the active binding must also rebuild and revert behavior.
-		if err := os.Remove(filepath.Join(activeDir, "bind.go")); err != nil {
+		if err := os.Remove(filepath.Join(cacheApp, "bind_sub.go")); err != nil {
 			t.Fatal(err)
 		}
 		runCmd(t, cacheApp, bin, "go", "build", "-o", outBin, ".")
-		if got := strings.TrimSpace(runCmd(t, cacheApp, outBin)); got != "2 1" {
-			t.Fatalf("after removing active binding: got %q, want 2 1", got)
+		if got := strings.TrimSpace(runCmd(t, cacheApp, outBin)); got != "12 1" {
+			t.Fatalf("after removing cross binding: got %q, want 12 1", got)
 		}
 	})
 }
@@ -431,7 +247,7 @@ func TestAOPVersionedReproducibleBuild(t *testing.T) {
 	componentPlanProxy(t, dir)
 
 	app := filepath.Join(dir, "app")
-	if err := os.MkdirAll(app, 0755); err != nil {
+	if err := os.MkdirAll(filepath.Join(app, "asp"), 0755); err != nil {
 		t.Fatal(err)
 	}
 	root, err := filepath.Abs("../..")
@@ -440,18 +256,17 @@ func TestAOPVersionedReproducibleBuild(t *testing.T) {
 	}
 	writeTestFile(t, app, "go.mod", "module example.org/repro\n\ngo 1.26.0\n\nrequire (\n\texample.org/addons v1.2.3\n\tgithub.com/hyperf/hf v0.0.0\n)\n\nreplace github.com/hyperf/hf => "+filepath.ToSlash(root)+"\n")
 	runCmd(t, app, "go", "mod", "download", "example.org/addons")
-	writeTestFile(t, app, "main.go", "package main\nimport (\"fmt\"; \"example.org/addons/shared\")\nfunc main() { fmt.Println(len(shared.ConfigProvider())) }\n")
-	bindDir := filepath.Join(app, ".hf/aop/example.org/addons/shared")
-	if err := os.MkdirAll(bindDir, 0755); err != nil {
-		t.Fatal(err)
-	}
-	writeTestFile(t, bindDir, "bind.go", `package shared
+	writeTestFile(t, filepath.Join(app, "asp"), "asp.go", `package asp
 import ("context"; "github.com/hyperf/hf/aop")
-func wrap(_ context.Context, p aop.Point) error {
+func Wrap(_ context.Context, p aop.Point) error {
 	aop.SetValue(p, map[string]any{"ok": true})
 	return nil
 }
-var _ = aop.Require(aop.Weave(ConfigProvider, aop.WithAspect(aop.Func(wrap))))
+`)
+	writeTestFile(t, app, "main.go", `package main
+import ("fmt"; "example.org/addons/shared"; "example.org/repro/asp"; "github.com/hyperf/hf/aop")
+var _ = aop.Weave(shared.ConfigProvider, aop.WithAspect(aop.Func(asp.Wrap)))
+func main() { fmt.Println(len(shared.ConfigProvider())) }
 `)
 
 	sharedCache := filepath.Join(dir, "gocache")

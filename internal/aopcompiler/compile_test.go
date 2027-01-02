@@ -17,7 +17,7 @@ import (
 
 func importConfig(t *testing.T) string {
 	t.Helper()
-	cmd := exec.CommandContext(t.Context(), "go", "list", "-export", "-f", "packagefile {{.ImportPath}}={{.Export}}", "context", RuntimePath, RuntimePath+"/runtime")
+	cmd := exec.CommandContext(t.Context(), "go", "list", "-export", "-f", "packagefile {{.ImportPath}}={{.Export}}", "context", RuntimePath, internalRuntimePath)
 	data, err := cmd.Output()
 	if err != nil {
 		t.Fatal(err)
@@ -36,9 +36,24 @@ func compilerConfig(t *testing.T) string {
 	t.Helper()
 	dir := t.TempDir()
 	var cfg strings.Builder
-	for _, path := range []string{"context", RuntimePath, RuntimePath + "/runtime"} {
+	for _, path := range []string{"context", RuntimePath} {
 		file := filepath.Join(dir, filepath.Base(path)+".a")
-		cmd := exec.CommandContext(t.Context(), "go", "build", "-o", file, path)
+		args := []string{"build", "-o", file}
+		if path == RuntimePath {
+			// As in a real HF build, only the compiler sees the bridge.
+			src := filepath.Join(dir, "facade.go")
+			writeOverlayFile(t, src, string(facade))
+			target, err := filepath.Abs("../../aop/hf_facade.go")
+			if err != nil {
+				t.Fatal(err)
+			}
+			overlay := Overlay{tmp: dir, Replace: map[string]string{target: src}}
+			args, err = overlay.Flags(args)
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		cmd := exec.CommandContext(t.Context(), "go", append(args, path)...)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("build %s: %v\n%s", path, err, out)
 		}
@@ -57,6 +72,15 @@ func Trace(_ context.Context,p a.Point)error{return p.Proceed()}
 func Run(s string) string {return s}
 var _ = a.Require(a.Weave(Run,a.WithAspect(a.Func(Trace))))
 `
+
+func TestCompilePackageWithGoSuffix(t *testing.T) {
+	src := filepath.Join(t.TempDir(), "input.go")
+	writeOverlayFile(t, src, "package client\n")
+	args := []string{"-p", "example.org/client.go", "-pack", src}
+	if err := CompileDependency(args, func([]string) error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func TestShadowedSignatureBuiltins(t *testing.T) {
 	cfg := compilerConfig(t)
@@ -186,6 +210,14 @@ func TestWorkspaceOwnership(t *testing.T) {
 	if OwnsDir(parent, sub) || OwnsDir(child, parent) || !OwnsDir(child, sub) {
 		t.Fatal("workspace modules must own only their own targets")
 	}
+	// A hidden directory can be named explicitly even though ./... skips it.
+	hidden := filepath.Join(child, ".hidden")
+	if err := os.Mkdir(hidden, 0755); err != nil {
+		t.Fatal(err)
+	}
+	if !OwnsDir(child, hidden) || OwnsDir(parent, hidden) {
+		t.Fatal("explicit hidden packages must use the nearest go.mod")
+	}
 }
 
 func TestMalformedSnapshot(t *testing.T) {
@@ -204,14 +236,14 @@ func TestHashModuleScope(t *testing.T) {
 	scopeOf := func(dir string) string {
 		t.Helper()
 		var buf bytes.Buffer
-		if err := HashModuleScope(&buf, module, dir); err != nil {
+		if err := HashModuleScope(&buf, module, dir, filepath.Join(dir, "go.mod")); err != nil {
 			t.Fatal(err)
 		}
 		return buf.String()
 	}
 
 	var missing bytes.Buffer
-	if err := HashModuleScope(&missing, module, root); err == nil {
+	if err := HashModuleScope(&missing, module, root, filepath.Join(root, "go.mod")); err == nil {
 		t.Fatal("expected error when root go.mod is missing")
 	}
 
@@ -227,6 +259,11 @@ func TestHashModuleScope(t *testing.T) {
 	}
 
 	writeFile(root, "go.mod", "module example.org/app\n\ngo 1.26.0\n\nrequire example.org/app/ext v0.0.0\nreplace example.org/app/ext => ../ext\n")
+	writeFile(root, "alt.mod", "module example.org/app\ngo 1.26.0\n")
+	var alt bytes.Buffer
+	if err := HashModuleScope(&alt, module, root, filepath.Join(root, "alt.mod")); err != nil || alt.String() != base {
+		t.Fatalf("alternate module scope = %q, %v", alt.String(), err)
+	}
 	withSelfReplace := scopeOf(root)
 	if withSelfReplace == base || !strings.Contains(withSelfReplace, "replace example.org/app/ext => ../ext") {
 		t.Fatalf("expected self-prefixed replace in scope, got %q", withSelfReplace)
@@ -374,6 +411,20 @@ func TestHasUsageAndOverlayOwnership(t *testing.T) {
 	// InspectDir rejects unknown commands upfront.
 	if _, err := InspectDir(root, "bogus", "./...", "Run"); err == nil || !strings.Contains(err.Error(), "unsupported inspect command") {
 		t.Fatalf("expected unsupported inspect command error, got %v", err)
+	}
+}
+
+func TestImportcfgHas(t *testing.T) {
+	cfg := []byte(`
+importmap github.com/hyperf/hf/aop/internal/runtime=github.com/hyperf/hf/aop/internal/runtime [sample.test]
+packagefile github.com/hyperf/hf/aop/internal/runtime [sample.test]=/tmp/rt.a
+packagefile example.com/other/github.com/hyperf/hf/aop=/tmp/other.a
+`)
+	if !importcfgHas(cfg, internalRuntimePath) {
+		t.Fatal("expected importcfgHas to match importmap entry for internal runtime")
+	}
+	if importcfgHas(cfg, RuntimePath) {
+		t.Fatal("expected importcfgHas not to match suffix of unrelated package path")
 	}
 }
 

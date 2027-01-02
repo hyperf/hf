@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/hyperf/hf/kernel"
 )
@@ -32,7 +33,14 @@ func OpenSecond(lc *kernel.Lifecycle, _ *First) (*Second, func() error, error) {
 					case "fail":
 						return errors.New("failed")
 					case "start", "timeout", "twice", "stuck":
-						<-ctx.Done()
+						// The legacy entry uses context.Background. Keep a timer
+						// past the parent's 15s deadline so the runtime cannot
+						// report a deadlock before the parent sends SIGTERM.
+						select {
+						case <-ctx.Done():
+						case <-time.After(30 * time.Second):
+							return errors.New("timed out waiting for shutdown")
+						}
 						fmt.Println("canceled")
 						if mode == "twice" || mode == "stuck" {
 							select {}

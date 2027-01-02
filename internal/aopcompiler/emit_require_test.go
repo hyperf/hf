@@ -39,12 +39,12 @@ var _ Token = a.Require(a.Weave(Three, a.WithAspect(a.Func(Trace))))
 	delete(rest, last)
 	dir := t.TempDir()
 	args := []string{src.path}
-	if err := u.emit(dir, &args, nil); err != nil {
+	if err := u.emit(dir, &args, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	u.required = rest
 	args = []string{src.path}
-	if err := u.emit(dir, &args, targets); err != nil {
+	if err := u.emit(dir, &args, targets, true); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(args[0])

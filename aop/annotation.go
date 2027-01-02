@@ -1,6 +1,6 @@
 package aop
 
-import "github.com/hyperf/hf/aop/runtime"
+import "github.com/hyperf/hf/aop/internal/runtime"
 
 // OnAnnotation binds a primary aspect to a named struct annotation A.
 // A target sees registrations in its own package and its direct imports.
@@ -17,4 +17,4 @@ func WithAnnotation(annotations ...any) weaveOption { return weaveOption{} }
 
 // Annotation returns the annotation of type A, or its zero value and false
 // if the target has no such annotation.
-func Annotation[A any](p Point) (A, bool) { return runtime.Annotation[A](p) }
+func Annotation[A any](p Point) (A, bool) { return runtime.Annotation[A](handle(p)) }

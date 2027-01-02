@@ -98,81 +98,200 @@ func receiverName(recv *types.Var) string {
 	return fmt.Sprint(t)
 }
 
-func (u *unit) selectTargets(expr ast.Expr, used map[*ast.Ident]bool, all []*target) ([]selection, error) {
+func (u *unit) selectTargets(expr ast.Expr, used map[*ast.Ident]bool, all []*target) ([]selection, bool, error) {
 	arg := ast.Unparen(expr)
-	if call, ok := arg.(*ast.CallExpr); ok && u.marker(callee(call.Fun)) == "Exclude" {
-		sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
-		if !ok {
-			return nil, u.errorf(call.Pos(), "Exclude requires Match")
+	if base, inPkg, excludes, ok, err := u.parseMatcherChain(arg, used); err != nil {
+		return nil, false, err
+	} else if ok {
+		if inPkg != "" && inPkg != u.pkg.Path() {
+			return nil, true, nil
 		}
-		base, ok := ast.Unparen(sel.X).(*ast.CallExpr)
-		if !ok || u.marker(callee(base.Fun)) != "Match" {
-			return nil, u.errorf(call.Pos(), "Exclude requires Match")
-		}
-		used[sel.Sel] = true
-		used[callee(base.Fun)] = true
 		selected, err := u.match(base, all)
 		if err != nil {
-			return nil, err
+			return nil, false, err
 		}
-		var subset []*target
-		for _, s := range selected {
-			subset = append(subset, s.target)
+		for _, exc := range excludes {
+			var subset []*target
+			for _, s := range selected {
+				subset = append(subset, s.target)
+			}
+			excluded, err := u.match(exc, subset)
+			if err != nil {
+				return nil, false, err
+			}
+			skip := map[*target]bool{}
+			var names []string
+			for _, s := range excluded {
+				skip[s.target] = true
+				names = append(names, s.target.name())
+			}
+			keep := selected[:0]
+			for _, s := range selected {
+				if !skip[s.target] {
+					s.excluded = append(s.excluded, names...)
+					keep = append(keep, s)
+				}
+			}
+			if len(keep) == 0 {
+				return nil, false, u.errorf(exc.Pos(), "Exclude removes all targets")
+			}
+			selected = keep
 		}
-		excluded, err := u.match(call, subset)
-		if err != nil {
-			return nil, err
+		return selected, false, nil
+	}
+	t, cross, err := u.directTarget(arg)
+	if err != nil || cross {
+		return nil, cross, err
+	}
+	return []selection{{target: t}}, false, nil
+}
+
+// parseMatcherChain unwraps Match / In / Exclude calls in any order.
+func (u *unit) parseMatcherChain(expr ast.Expr, used map[*ast.Ident]bool) (matchCall *ast.CallExpr, inPkg string, excludes []*ast.CallExpr, ok bool, err error) {
+	cur := ast.Unparen(expr)
+	var hasIn bool
+	for {
+		call, isCall := cur.(*ast.CallExpr)
+		if !isCall {
+			if hasIn || len(excludes) > 0 {
+				return nil, "", nil, false, u.errorf(expr.Pos(), "In and Exclude require Match")
+			}
+			return nil, "", nil, false, nil
 		}
-		skip := map[*target]bool{}
-		var names []string
-		for _, s := range excluded {
-			skip[s.target] = true
-			names = append(names, s.target.name())
+		id := callee(call.Fun)
+		kind := u.marker(id)
+		switch kind {
+		case "Match":
+			used[id] = true
+			slices.Reverse(excludes)
+			return call, inPkg, excludes, true, nil
+		case "In":
+			sel, isSel := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+			if !isSel {
+				return nil, "", nil, false, u.errorf(call.Pos(), "In requires Match")
+			}
+			if hasIn {
+				return nil, "", nil, false, u.errorf(id.Pos(), "use at most one In per Match chain")
+			}
+			if len(call.Args) != 1 || call.Ellipsis.IsValid() {
+				return nil, "", nil, false, u.errorf(id.Pos(), "In requires a single constant package path")
+			}
+			val := u.info.Types[call.Args[0]].Value
+			if val == nil || val.Kind() != constant.String {
+				return nil, "", nil, false, u.errorf(call.Args[0].Pos(), "In requires a constant string package path")
+			}
+			inPkg = constant.StringVal(val)
+			if inPkg == "" {
+				return nil, "", nil, false, u.errorf(call.Args[0].Pos(), "In requires a non-empty constant string package path")
+			}
+			hasIn = true
+			used[id] = true
+			cur = ast.Unparen(sel.X)
+		case "Exclude":
+			sel, isSel := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+			if !isSel {
+				return nil, "", nil, false, u.errorf(call.Pos(), "Exclude requires Match")
+			}
+			used[id] = true
+			excludes = append(excludes, call)
+			cur = ast.Unparen(sel.X)
+		default:
+			if hasIn || len(excludes) > 0 {
+				return nil, "", nil, false, u.errorf(expr.Pos(), "In and Exclude require Match")
+			}
+			return nil, "", nil, false, nil
 		}
-		keep := selected[:0]
-		for _, s := range selected {
-			if !skip[s.target] {
-				s.excluded = names
-				keep = append(keep, s)
+	}
+}
+
+func (u *unit) checkTargetSelection(expr ast.Expr, fn *types.Func) error {
+	base, _ := unwrapInstantiation(expr)
+	selector, ok := base.(*ast.SelectorExpr)
+	if !ok || u.info.Selections[selector] == nil {
+		return nil
+	}
+	sel := u.info.Selections[selector]
+	if types.IsInterface(sel.Recv()) {
+		return u.errorf(expr.Pos(), "Weave target must be a concrete function, method expression, or Match(...)")
+	}
+	if len(sel.Index()) != 1 {
+		return u.promotedMethodError(expr.Pos(), fn)
+	}
+	if sel.Kind() != types.MethodExpr {
+		return u.errorf(expr.Pos(), "use a method expression such as (*Service).Run instead of a method value")
+	}
+	if fn.Name() == "Process" && pointAdvice(fn.Signature()) {
+		return u.errorf(expr.Pos(), "unsupported target Aspect.Process")
+	}
+	return nil
+}
+
+func (u *unit) promotedMethodError(pos token.Pos, fn *types.Func) error {
+	recv := fn.Signature().Recv()
+	if recv == nil {
+		return u.errorf(pos, "promoted method %s: select its declaring receiver", fn.Name())
+	}
+	rt := recv.Type()
+	qualifier := func(p *types.Package) string {
+		if p == u.pkg {
+			return ""
+		}
+		return p.Name()
+	}
+	if types.IsInterface(rt) {
+		return u.errorf(pos, "promoted method %s: select its declaring receiver (embedded interface %s cannot be woven)", fn.Name(), types.TypeString(rt, qualifier))
+	}
+	expr := types.TypeString(rt, qualifier)
+	if strings.HasPrefix(expr, "*") {
+		expr = "(" + expr + ")"
+	}
+	pkg := fn.Pkg()
+	foreign := pkg != nil && pkg != u.pkg
+	if foreign && u.deps != nil {
+		if p := u.deps.listed[pkg.Path()]; p != nil && p.Standard {
+			return u.errorf(pos, "promoted method %s: %s.%s belongs to the Go standard library and cannot be woven", fn.Name(), expr, fn.Name())
+		}
+	}
+	name := receiverName(recv)
+	unexported := false
+	_ = walkType(rt, func(cur types.Type) error {
+		if named, ok := cur.(interface{ Obj() *types.TypeName }); ok {
+			if p := named.Obj().Pkg(); p != nil && p != u.pkg && !named.Obj().Exported() {
+				unexported = true
 			}
 		}
-		if len(keep) == 0 {
-			return nil, u.errorf(call.Pos(), "Exclude removes all targets")
+		return nil
+	})
+	if unexported || hasFreeParameter(rt) {
+		pattern := fmt.Sprintf("aop.Match(%q)", name+"."+fn.Name())
+		if foreign {
+			pattern += fmt.Sprintf(".In(%q)", pkg.Path())
 		}
-		return keep, nil
+		return u.errorf(pos, "promoted method %s: select its declaring receiver via %s", fn.Name(), pattern)
 	}
-	if call, ok := arg.(*ast.CallExpr); ok && u.marker(callee(call.Fun)) == "Match" {
-		used[callee(call.Fun)] = true
-		return u.match(call, all)
-	}
-	t, err := u.directTarget(arg)
-	if err != nil {
-		return nil, err
-	}
-	return []selection{{target: t}}, nil
+	return u.errorf(pos, "promoted method %s: select its declaring receiver %s.%s", fn.Name(), expr, fn.Name())
 }
 
 // Keep the declaration signature even for exact instances. Instantiating T
 // with error or context.Context must not change a parameter or result's role.
-func (u *unit) directTarget(arg ast.Expr) (*target, error) {
+func (u *unit) directTarget(arg ast.Expr) (*target, bool, error) {
 	id := callee(arg)
 	fn, _ := u.info.Uses[id].(*types.Func)
-	if fn == nil || u.advice[fn.Origin()] == nil {
-		return nil, u.errorf(arg.Pos(), "Weave target must be a local function or method expression, or Match(...)")
+	if fn == nil {
+		return nil, false, u.errorf(arg.Pos(), "Weave target must be a concrete function, method expression, or Match(...)")
+	}
+	if err := u.checkTargetSelection(arg, fn); err != nil {
+		return nil, false, err
+	}
+	if fn.Pkg() != nil && fn.Pkg() != u.pkg {
+		return nil, true, nil
 	}
 	t := u.advice[fn.Origin()]
+	if t == nil {
+		return nil, false, u.errorf(arg.Pos(), "Weave target must be a concrete function, method expression, or Match(...)")
+	}
 	base, _ := unwrapInstantiation(arg)
 	if selector, ok := base.(*ast.SelectorExpr); ok && u.info.Selections[selector] != nil {
-		sel := u.info.Selections[selector]
-		if len(sel.Index()) != 1 {
-			return nil, u.errorf(arg.Pos(), "promoted method %s: select its declaring receiver", id)
-		}
-		if sel.Kind() != types.MethodExpr {
-			return nil, u.errorf(arg.Pos(), "use a method expression such as (*Service).Run instead of a method value")
-		}
-		if fn.Name() == "Process" && pointAdvice(fn.Signature()) {
-			return nil, u.errorf(arg.Pos(), "unsupported target Aspect.Process")
-		}
 		sig := fn.Signature()
 		args := receiverArgs(sig)
 		if inst, ok := u.info.Instances[id]; ok {
@@ -189,7 +308,7 @@ func (u *unit) directTarget(arg ast.Expr) (*target, error) {
 	} else if inst, ok := u.info.Instances[id]; ok {
 		t = t.instance(inst.Type.(*types.Signature), slices.Collect(inst.TypeArgs.Types()))
 	}
-	return t, nil
+	return t, false, nil
 }
 
 func receiverArgs(sig *types.Signature) []types.Type {

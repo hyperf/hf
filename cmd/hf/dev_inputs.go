@@ -8,8 +8,6 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-
-	"github.com/hyperf/hf/internal/aopcompiler"
 )
 
 func devSource(name string) bool {
@@ -28,19 +26,8 @@ func devSource(name string) bool {
 
 // Poll contents instead of timestamps so atomic saves, removals and same-size
 // edits have the same semantics. Scan only the selected profile tree for JSON.
-func devInputs(root string, bindings ...string) (map[string][32]byte, error) {
+func devInputs(root string) (map[string][32]byte, error) {
 	out := map[string][32]byte{}
-	// The source walker deliberately skips dot directories. Reuse the
-	// compiler's ordered binding digest, including its symlink checks.
-	for _, dir := range bindings {
-		h := sha256.New()
-		if err := aopcompiler.HashBindings(h, dir); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return nil, err
-		}
-		if sum := [32]byte(h.Sum(nil)); sum != sha256.Sum256(nil) {
-			out[filepath.Join(dir, ".hf", "aop")] = sum
-		}
-	}
 	dirs, err := projectRuntimeDirs(root)
 	if err != nil {
 		return nil, err

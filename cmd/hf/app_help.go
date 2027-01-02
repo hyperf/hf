@@ -134,7 +134,7 @@ func buildExecutable(root, output string, plan *compiler.Plan, inputs *aopcompil
 	}
 	buildArgs := append([]string{"build", "-trimpath", "-buildvcs=false"}, selection...)
 	if inputs.UsesAOP {
-		flag, err := aopToolexecFlag(root, "", inputs, selection)
+		flag, err := aopToolexecFlag(inputs, selection)
 		if err != nil {
 			return err
 		}

@@ -140,7 +140,7 @@ def main():
             measure_builds(tmp, hf)
             return
         for folder, expected in [
-            (ROOT / "aop/runtime", FRAME | INDEX | RECEIVER_BOXING),
+            (ROOT / "aop/internal/runtime", FRAME | INDEX | RECEIVER_BOXING),
             (consumer(tmp, ROOT / "aop/testdata/bench"), AOP | BUSINESS),
             (consumer(tmp, ROOT / "internal/aopcompiler/testdata/woven"), woven),
         ]:

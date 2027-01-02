@@ -91,7 +91,7 @@ func (u *unit) resolveReceiverAlias(name string) (declName string, isPtr, exact 
 func (u *unit) queryInstance(t *target, expr ast.Expr, query string) (*target, error) {
 	tmp := *t
 	tmp.instances = slices.Clip(t.instances)
-	view := unit{fset: u.fset, advice: map[types.Object]*target{u.info.Defs[t.decl.Name]: &tmp}}
+	view := unit{fset: u.fset, pkg: u.pkg, advice: map[types.Object]*target{u.info.Defs[t.decl.Name]: &tmp}}
 	check := func(pos token.Pos) (*target, error) {
 		view.info = types.Info{
 			Uses:       map[*ast.Ident]types.Object{},
@@ -101,11 +101,11 @@ func (u *unit) queryInstance(t *target, expr ast.Expr, query string) (*target, e
 		if err := types.CheckExpr(u.fset, u.pkg, pos, expr, &view.info); err != nil {
 			return nil, err
 		}
-		inst, err := view.directTarget(expr)
+		inst, _, err := view.directTarget(expr)
 		if err != nil {
 			return nil, err
 		}
-		if len(inst.typeArgs) == 0 || len(inst.typeArgs) != len(bodyParams(t.sig)) {
+		if inst == nil || len(inst.typeArgs) == 0 || len(inst.typeArgs) != len(bodyParams(t.sig)) {
 			return nil, fmt.Errorf("expected a complete generic instance")
 		}
 		return inst, nil

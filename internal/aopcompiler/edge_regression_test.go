@@ -54,7 +54,7 @@ func TestBindingRootsSymlinkDedupAndOwnsDirectory(t *testing.T) {
 		GOMOD:  filepath.Join(linkDir, "go.mod"),
 		GOWORK: filepath.Join(realDir, "go.work"),
 	}
-	if roots := env.bindingRoots(env.GOWORK); len(roots) != 1 {
+	if roots := env.bindingRoots(); len(roots) != 1 {
 		t.Fatalf("expected symlinked GOMOD/GOWORK to deduplicate, got %v", roots)
 	}
 

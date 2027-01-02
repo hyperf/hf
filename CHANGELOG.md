@@ -4,6 +4,11 @@
 
 以下功能需要使用当前主线源码，未包含在 `v0.1.0-beta.1` 候选包内。
 
+- **编译期 AOP 破坏性变更**　将 `.hf/aop/<import-path>/bind.go` 中的规则迁入构建入口会导入的应用包，再移走旧文件。使用 `aop.Weave` 直接绑定导出函数或方法，按名称匹配时用 `aop.Match(...).In(pkgPath)`，可与 `Exclude` 按任意顺序连用。声明包中的 `aop.Require` 也能在原生 Go 构建的程序启动时阻止漏织入。跨包规则支持导出具名基础类型常量（如 `time.Duration`）与嵌套/重导出类型别名，提升方法报错直接给出声明接收者或 `aop.Match(...).In(...)` 提示。同步升级 CLI 与运行时，按[跨包织入说明](https://github.com/hyperf/hf-docs/blob/main/core/aop.md#102-确定切面的目标模块)验证各个构建入口。HF Skills 1.2.70 同步更新。
+- 修复独立组件跨包 `Require` 漏检、精确泛型实例因嵌入别名而错织及重导出类型别名引入的多余导入环。无法保留嵌入字段名或可能在目标包 `init()` 前读取状态时，按原声明位置报错。
+- `hf aop check` 指定单个 `main` 包时只检查该入口可达的绑定。多个入口对共享包的跨包规则不一致时，请分别构建或测试。修复跨包注解提供者的覆盖率路径和更换工作目录后 `-trimpath` 产物不一致的问题。
+- 移除公开包 `aop/runtime`（内部实现迁至 `aop/internal/runtime`）。业务代码统一使用 `aop.Point`、`aop.Meta` 和 `aop.UnhandledError`，切面单测使用 `aop/aoptest` 的 `Run`。依赖反射的项目请更新这三个类型的包路径。修复 `-coverpkg` 与 `importmap` 下的编译期桥接注入。
+- 修复包路径以 `.go` 结尾时的编译与查询、跨包泛型别名及纯测试包外部测试绑定的处理。在 HF 仓库运行 `make test-aop-clients`，可对照十五个第三方库及 `gorm/gen` 生成代码的原生与织入行为。
 - [etcd 前缀映射](https://github.com/hyperf/hf-docs/blob/main/core/config.md#从-etcd-前缀更新业务配置) 补充用 `SourceFunc` 处理可选键删除和无关写入的示例。`Etcd.Prefix` 现在拒绝超过 1000 行、含重复键或声明条数与实际不符的响应。HF Skills 1.2.68 同步更新。
 - [Apollo 单命名空间长轮询](https://github.com/hyperf/hf-docs/blob/main/core/config.md#等待-apollo-配置变更) 可用 `Center.RunApollo` 管理。配置被接受或确认未变后才推进通知游标，本地回退期间暂停追踪。HF Skills 1.2.67 同步更新。
 - [多份配置一起生效](https://github.com/hyperf/hf-docs/blob/main/core/config.md#一起应用多份-json-配置) 新增 `configcenter.GroupJSON` 和 `JSONPart`，支持把 Nacos 多个 Data ID 或 Apollo 多个命名空间按别名组合。任一项读取失败时保留整份旧配置。HF Skills 1.2.66 同步更新。

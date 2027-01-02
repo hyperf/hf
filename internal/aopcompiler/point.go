@@ -112,7 +112,7 @@ func (b *pointBinder) pointUse(body *ast.BlockStmt, id *ast.Ident, stack []ast.N
 	typeArgs := b.u.info.Instances[fn].TypeArgs
 	if isFunc && obj.Pkg() != nil {
 		path := obj.Pkg().Path()
-		if argIdx != 0 && (path == RuntimePath || path == RuntimePath+"/runtime") {
+		if argIdx != 0 && path == RuntimePath {
 			// Only the first argument is the handle. Storing another Point in
 			// a business slot would publish it even when the slot type is any.
 			switch obj.Name() {
@@ -123,7 +123,7 @@ func (b *pointBinder) pointUse(body *ast.BlockStmt, id *ast.Ident, stack []ast.N
 		if argIdx == 0 && path == RuntimePath && typeArgs.Len() == 1 {
 			return nil, b.accessorUse(call, stack, obj.Name(), typeArgs.At(0), subst, inDefer)
 		}
-		if argIdx == 0 && path == RuntimePath+"/runtime" && obj.Signature().Recv() != nil {
+		if recv := obj.Signature().Recv(); argIdx == 0 && recv != nil && named(recv.Type(), RuntimePath, "Point") {
 			op := obj.Name()
 			if err := b.checkLifetime(stack, call, op, inDefer, subst); err != nil {
 				return nil, err
@@ -177,7 +177,7 @@ func (b *pointBinder) localAlias(body *ast.BlockStmt, id *ast.Ident, parent ast.
 	if !ok || v.IsField() || v.Kind() == types.ResultVar || v.Pos() < body.Pos() || v.Pos() > body.End() {
 		return nil, true, fmt.Errorf("cannot store Point outside a local variable")
 	}
-	if !named(subst.apply(v.Type()), RuntimePath+"/runtime", "Point") {
+	if !named(subst.apply(v.Type()), RuntimePath, "Point") {
 		return nil, true, fmt.Errorf("cannot assign Point to %s", v.Type())
 	}
 	return v, true, nil
@@ -296,7 +296,7 @@ func (b *pointBinder) bindCall(body *ast.BlockStmt, call *ast.CallExpr, argIdx i
 		sig, _ := b.u.info.TypeOf(lit).(*types.Signature)
 		if sig != nil && (!sig.Variadic() || argIdx < sig.Params().Len()-1) && argIdx < sig.Params().Len() {
 			param := sig.Params().At(argIdx)
-			if named(subst.apply(param.Type()), RuntimePath+"/runtime", "Point") {
+			if named(subst.apply(param.Type()), RuntimePath, "Point") {
 				if param.Name() == "" || param.Name() == "_" {
 					return nil, nil
 				}
@@ -336,7 +336,7 @@ func (b *pointBinder) helperCall(call *ast.CallExpr, argIdx int, subst substitut
 			}
 			if paramIdx >= 0 && paramIdx < sig.Params().Len() && (!sig.Variadic() || paramIdx < sig.Params().Len()-1) {
 				param := sig.Params().At(paramIdx)
-				if named(helperSubst.apply(param.Type()), RuntimePath+"/runtime", "Point") {
+				if named(helperSubst.apply(param.Type()), RuntimePath, "Point") {
 					if param.Name() == "" || param.Name() == "_" {
 						return nil
 					}

@@ -80,4 +80,28 @@ func local(aop interface{ Bind() }) { aop.Bind() }
 `)
 	runCmd(t, app, hf, "aop", "check", "--strict", "./users")
 	runCmd(t, app, hf, "go", "build", "./users")
+
+	// The first Weave release still defined Point in the public runtime.
+	// Type-only imports work, but weaving needs a matching CLI and framework.
+	if err := os.Mkdir(filepath.Join(legacy, "runtime"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, legacy, "runtime/point.go", "package runtime\ntype Point struct{}\n")
+	writeTestFile(t, legacy, "bind.go", `package aop
+import ("context"; "github.com/hyperf/hf/aop/runtime")
+type Point = runtime.Point
+type Func func(context.Context, Point) error
+func WithAspect(f Func) Func { return f }
+func Weave(target any, f Func) int { return 0 }
+`)
+	const aspect = `package users
+import ("context"; a "github.com/hyperf/hf/aop")
+func Trace(context.Context, a.Point) error { return nil }
+func Work() {}
+`
+	writeTestFile(t, users, "users.go", aspect)
+	runCmd(t, app, hf, "go", "build", "./users")
+	writeTestFile(t, users, "users.go", aspect+"var _ = a.Weave(Work, a.WithAspect(a.Func(Trace)))\n")
+	runCmdFail(t, app, hf, hint, "aop", "check", "./users")
+	runCmdFail(t, app, hf, hint, "go", "build", "./users")
 }

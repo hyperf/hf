@@ -37,7 +37,7 @@ for source, names in snippets.items():
 # The core matrix runs this consumer natively and woven. Keep the
 # handbook's standalone probe and binding identical to those tested files.
 clients = root / "aop/testdata/clients"
-redis_examples = ("probe/probe.go", ".hf/aop/github.com/redis/go-redis/v9/bind.go")
+redis_examples = ("probe/probe.go", "redis.go")
 aop = (manual / "core/aop.md").read_text(encoding="utf-8")
 for name in redis_examples:
     code = (clients / name).read_text(encoding="utf-8")

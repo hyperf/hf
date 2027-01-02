@@ -34,6 +34,48 @@ func buildAOPCLI(t *testing.T, name string) (string, string) {
 	return repoRoot, bin
 }
 
+func TestAOPPublicSurface(t *testing.T) {
+	repo, hf := buildAOPCLI(t, "hf")
+	app := filepath.Join(t.TempDir(), "demo")
+	runCmd(t, repo, hf, "new", "--preset", "minimal", app, "example.org/demo")
+	const pkg = "github.com/hyperf/hf/aop"
+	for _, root := range []string{repo, filepath.Join(app, "framework")} {
+		for path := range strings.FieldsSeq(runCmd(t, root, "go", "list", "./aop/...")) {
+			if path != pkg && path != pkg+"/aoptest" && !strings.HasPrefix(path, pkg+"/internal/") {
+				t.Errorf("unexpected public package %s in %s", path, root)
+			}
+		}
+		doc := runCmd(t, root, "go", "doc", "-all", "./aop")
+		if strings.Contains(doc, "runtime.") || strings.Contains(doc, "HF_AOP_Bridge_") {
+			t.Errorf("public aop documentation exposes implementation details in %s:\n%s", root, doc)
+		}
+		runCmd(t, root, "go", "doc", "./aop", "Point.Proceed")
+	}
+	// Even when the compiler adds its entry points, application code must
+	// not be able to call them through a regular, renamed or dot import.
+	writeTestFile(t, app, "woven.go", `package main
+import "github.com/hyperf/hf/aop"
+type Label struct{}
+func work() {}
+var _ = aop.Weave(work, aop.WithAnnotation(Label{}))
+`)
+	for _, src := range []string{
+		`import "github.com/hyperf/hf/aop"
+var _ = aop.HF_AOP_Bridge_Start`,
+		`import a "\x67ithub.com/hyperf/hf/aop"
+type ctx = a.HF_AOP_Bridge_Context`,
+		`import . "github.com/hyperf/hf/aop"
+var _ = HF_AOP_Bridge_Background`,
+	} {
+		writeTestFile(t, app, "private.go", "package main\n"+src+"\n")
+		runCmdFail(t, app, hf, "HF_AOP_Bridge_", "go", "build", ".")
+	}
+	writeTestFile(t, app, "private.go", `package main
+import _ "github.com/hyperf/hf/aop/internal/runtime"
+`)
+	runCmdFail(t, app, "go", "use of internal package "+pkg+"/internal/runtime not allowed", "build", ".")
+}
+
 func TestAOPIntegration(t *testing.T) {
 	repoRoot, hfBin := buildAOPCLI(t, "hf tool")
 
@@ -409,7 +451,7 @@ func TestParseAOPGoArgs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(parsed.patterns, []string{"."}) || parsed.dir != "sub" || parsed.modfile != "alt.mod" || len(parsed.prefix) != 2 {
+	if !slices.Equal(parsed.patterns, []string{"."}) || parsed.dir != "sub" || !slices.Equal(parsed.selection, []string{"-modfile=alt.mod", "-tags=dev"}) || len(parsed.prefix) != 2 {
 		t.Fatalf("unexpected parsed args: %+v", parsed)
 	}
 	parsed, err = parseAOPGoArgs("run", []string{"-race", "sub/a.go", "sub/b.go", "-tags", "user"})

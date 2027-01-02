@@ -16,6 +16,14 @@ import (
 )
 
 func buildProject(args []string) error {
+	// Both assembly and compilation resolve the project root through symlinks.
+	// Explicit go.work paths must use that same spelling for relative use entries.
+	if work := os.Getenv("GOWORK"); filepath.IsAbs(work) {
+		if err := os.Setenv("GOWORK", applicationWork()); err != nil {
+			return err
+		}
+		defer os.Setenv("GOWORK", work)
+	}
 	return projectCommand("build", args, (*projectOutput).build)
 }
 
@@ -118,7 +126,7 @@ func checkBuildInputs(root string, replacing bool) (*aopcompiler.Overlay, error)
 	}
 	err = validateBuildInputs(root, replacing, flags)
 	if err == nil && o.UsesAOP {
-		_, err = aopcompiler.Check(root, flags, append([]string{"."}, o.Targets()...)...)
+		err = o.Check(root, flags, ".")
 	}
 	if err != nil {
 		o.Close()

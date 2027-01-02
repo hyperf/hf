@@ -11,6 +11,7 @@ import (
 
 	"example.org/aopclients/probe"
 	"github.com/alicebob/miniredis/v2"
+	"github.com/hyperf/hf/aop"
 	"github.com/redis/go-redis/v9"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
@@ -24,6 +25,23 @@ import (
 )
 
 var mode = flag.String("mode", "", "expected client build (native or woven)")
+
+var (
+	_ = aop.Weave(
+		aop.Match("DB.Where", "DB.Find", "DB.Exec", "DB.Transaction").In("gorm.io/gorm"),
+		aop.WithAspect(aop.Func(probe.Trace)),
+	)
+	_ = aop.Weave(
+		(*grpc.ClientConn).Invoke,
+		aop.WithRequireContext(), aop.WithRequireError(),
+		aop.WithAspect(aop.Func(probe.Trace)),
+	)
+	_ = aop.Weave(
+		(*grpc.ClientConn).NewStream,
+		aop.WithRequireContext(), aop.WithRequireError(),
+		aop.WithAspect(aop.Func(probe.Trace)),
+	)
+)
 
 func expectCalls(t *testing.T, want ...string) {
 	t.Helper()
@@ -66,8 +84,8 @@ func TestRedis(t *testing.T) {
 	if err != nil || !slices.Equal(values, []any{"value", nil}) {
 		t.Fatal(values, err)
 	}
-	// Verify argument rewrite and result inspection on a real third-party client.
-	aliasVal, err := client.Get(ctx, "alias").Result()
+	// This promoted method expression calls the bound cmdable.Get declaration.
+	aliasVal, err := (*redis.Client).Get(client, ctx, "alias").Result()
 	switch *mode {
 	case "native":
 		if err != redis.Nil || aliasVal != "" || probe.LastGetValue != "" {

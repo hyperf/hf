@@ -202,16 +202,18 @@ import (
 func run(){print("run")}
 func TestCall(t *testing.T){print(">");run();print("<")}
 `)
-	// The production overlay must not suppress either test import.
-	bind := filepath.Join(dir, ".hf/aop/example.org/app")
-	if err := os.MkdirAll(bind, 0755); err != nil {
+	// A cross-package binding targeting service must not suppress either test import.
+	if err := os.MkdirAll(filepath.Join(dir, "asp"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	writeTestFile(t, bind, "bind.go", `package service
+	writeTestFile(t, filepath.Join(dir, "asp"), "asp.go", `package asp
 import ("context"; "github.com/hyperf/hf/aop")
-func target(){}
-func passthrough(_ context.Context,p aop.Point)error{return p.Proceed()}
-var _=aop.Weave(target,aop.WithAspect(aop.Func(passthrough)))
+func Passthrough(_ context.Context, p aop.Point) error { return p.Proceed() }
+`)
+	writeTestFile(t, dir, "service.go", "package service\ntype Tag struct{}\nfunc Target(){}\n")
+	writeTestFile(t, dir, "external_bind_test.go", `package service_test
+import ("example.org/app"; "example.org/app/asp"; "github.com/hyperf/hf/aop")
+var _ = aop.Weave(service.Target, aop.WithAspect(aop.Func(asp.Passthrough)))
 `)
 	if out := runCmd(t, dir, bin, "test", "-v", "-count=1", "."); !strings.Contains(out, ">before:run<") {
 		t.Fatal(out)

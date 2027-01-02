@@ -105,3 +105,71 @@ func (u *unit) initCycle(fn types.Object, edges map[types.Object][]ast.Node, ref
 	}
 	return visit(fn, token.NoPos)
 }
+
+// Cross-package providers are initialized with the target package's variables,
+// before its init functions. A read of that package's state here can capture
+// a different value than the same expression in the declaring package.
+func (d crossDecl) checkTargetInit() error {
+	for _, option := range d.call.Args[1:] {
+		call, ok := ast.Unparen(option).(*ast.CallExpr)
+		if !ok {
+			continue
+		}
+		switch d.marker(callee(call.Fun)) {
+		case "WithAspect", "WithAnnotation":
+			for _, arg := range call.Args {
+				if err := d.checkInitializerExpr(arg); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func (d crossDecl) checkInitializerExpr(expr ast.Expr) error {
+	// Providers and callbacks stored in a literal run later. Constructors
+	// may immediately invoke their function arguments, including literals.
+	invoked := make(map[ast.Expr]bool)
+	mark := func(e ast.Expr) {
+		if lit, ok := ast.Unparen(e).(*ast.FuncLit); ok {
+			invoked[lit] = true
+		} else if id := callee(e); id != nil {
+			invoked[id] = true
+		}
+	}
+	var err error
+	ast.Inspect(expr, func(n ast.Node) bool {
+		if err != nil {
+			return false
+		}
+		if e, ok := n.(ast.Expr); ok {
+			if tv := d.info.Types[e]; tv.Value != nil || tv.IsType() {
+				return false
+			}
+		}
+		switch x := n.(type) {
+		case *ast.FuncLit:
+			return invoked[x]
+		case *ast.CallExpr:
+			if !d.info.Types[x.Fun].IsType() {
+				mark(x.Fun)
+				for _, a := range x.Args {
+					mark(a)
+				}
+			}
+		case *ast.Ident:
+			obj := d.info.Uses[x]
+			if obj == nil || obj.Pkg() == nil || obj.Pkg().Path() != d.targetPkg {
+				return true
+			}
+			_, variable := obj.(*types.Var)
+			_, function := obj.(*types.Func)
+			if variable && obj.Parent() == obj.Pkg().Scope() || function && invoked[x] {
+				err = d.errorf(x.Pos(), "cross-package Weave evaluates %s.%s before init runs in %s; use a constant, an independent package or a runtime provider", obj.Pkg().Name(), obj.Name(), d.targetPkg)
+			}
+		}
+		return true
+	})
+	return err
+}

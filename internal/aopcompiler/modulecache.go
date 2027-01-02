@@ -13,6 +13,7 @@ import (
 
 type overlayModule struct {
 	Path, Dir, Version, Sum, GoMod string
+	Main                           bool
 	Replace                        *overlayModule
 }
 

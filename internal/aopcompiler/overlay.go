@@ -5,8 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"go/build"
-	"io"
+	"go/scanner"
+	"go/token"
 	"io/fs"
 	"maps"
 	"os"
@@ -14,8 +14,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-
-	"golang.org/x/mod/module"
 )
 
 const (
@@ -23,26 +21,24 @@ const (
 	virtualRuntime = "zz_hf_aop_rt.go"
 )
 
-type boundPackage struct {
-	dir   string
-	info  fs.FileInfo
-	files []string
-}
-
 // Overlay describes the files passed to cmd/go. No project or dependency
 // sources are edited. Close discards only this invocation's temporary files.
 type Overlay struct {
-	Replace     map[string]string
-	NamedFiles  []string `json:"-"`
-	NamedBound  bool     `json:"-"`
-	UsesAOP     bool     `json:"-"`
-	HasToolExec bool     `json:"-"`
-	namedDir    string
-	nonlocal    []string
-	targets     []string
-	bound       []boundPackage
-	original    map[string]string
-	root, tmp   string
+	Replace map[string]string
+	// Origins maps binding source names back to the declaring files. Only HF
+	// consumes this side of the overlay; cmd/go hashes the virtual Go files.
+	Origins            map[string]string `json:",omitempty"`
+	NamedFiles         []string          `json:"-"`
+	UsesAOP            bool              `json:"-"`
+	HasToolExec        bool              `json:"-"`
+	ModFile            string            `json:"-"`
+	Root               string            `json:"-"`
+	nonlocal           []string
+	targets            []string
+	original           map[string]string
+	tmp                string
+	sites              []coverSite
+	profile, outputDir string
 }
 
 func (o *Overlay) ensureTempDir() error {
@@ -60,18 +56,17 @@ func (o *Overlay) Close() {
 	}
 }
 
-func (o *Overlay) Targets() []string   { return o.targets }
-func (o *Overlay) BindingRoot() string { return o.root }
+func (o *Overlay) Targets() []string { return o.targets }
 
-type goEnv struct{ GOWORK, GOMOD, GOMODCACHE, GOFLAGS string }
+type goEnv struct {
+	GOWORK, GOMOD, GOMODCACHE, GOFLAGS string
+	modFile                            string
+}
 
-func bindingEnv(dir, work string) (goEnv, error) {
+func bindingEnv(dir string) (goEnv, error) {
 	var env goEnv
 	cmd := exec.Command("go", "env", "-json", "GOWORK", "GOMOD", "GOMODCACHE", "GOFLAGS")
 	cmd.Dir = dir
-	if work != "" {
-		cmd.Env = append(cmd.Environ(), "GOWORK="+work)
-	}
 	raw, err := cmd.Output()
 	if err != nil {
 		return env, err
@@ -82,25 +77,18 @@ func bindingEnv(dir, work string) (goEnv, error) {
 	return env, nil
 }
 
-// BindingRoots returns the directories to watch and inspect. An implicit
-// parent workspace must not change the application's binding policy. An
-// explicitly selected workspace may supply bindings for a member module.
-func BindingRoots(dir, work string) ([]string, error) {
-	env, err := bindingEnv(dir, work)
-	if err != nil {
-		return nil, err
+func physicalDir(dir string) string {
+	if resolved, err := filepath.EvalSymlinks(dir); err == nil {
+		return resolved
 	}
-	return env.bindingRoots(work), nil
+	return dir
 }
 
-func (env goEnv) bindingRoots(work string) []string {
+func (env goEnv) bindingRoots() []string {
 	var roots, resolved []string
 	add := func(file string) {
 		dir := filepath.Dir(file)
-		phys := dir
-		if p, err := filepath.EvalSymlinks(dir); err == nil {
-			phys = p
-		}
+		phys := physicalDir(dir)
 		if !slices.Contains(resolved, phys) {
 			roots = append(roots, dir)
 			resolved = append(resolved, phys)
@@ -109,139 +97,52 @@ func (env goEnv) bindingRoots(work string) []string {
 	if env.GOMOD != "" && env.GOMOD != os.DevNull {
 		add(env.GOMOD)
 	}
-	if env.GOWORK != "" && env.GOWORK != "off" && (len(roots) == 0 || work != "") {
+	if env.GOWORK != "" && env.GOWORK != "off" {
 		add(env.GOWORK)
 	}
 	return roots
 }
 
-// One build has one binding tree, including files excluded by build tags.
-// Never silently drop mandatory rules by choosing one tree over another.
-func walkBindingRoots(roots []string, visit func(path, file string) error) (string, error) {
-	var selected string
+// CheckLegacyBindings fails fast if a project still has a .hf/aop directory
+// with Go binding files after the migration to in-source cross-package Weave.
+func CheckLegacyBindings(roots ...string) error {
+	legacy := func(path string) error {
+		return fmt.Errorf("aop: .hf/aop bindings are no longer supported (%s); declare cross-package rules directly in Go source with aop.Weave or aop.Match(...).In(pkgPath)", path)
+	}
 	for _, root := range roots {
-		err := walkBindings(root, func(path, file string) error {
-			if selected != "" && selected != root {
-				return fmt.Errorf("aop: conflicting .hf/aop bindings in %s and %s; consolidate the rules or set GOWORK=off", selected, root)
-			}
-			selected = root
-			if visit == nil {
-				return nil
-			}
-			return visit(path, file)
-		})
-		if err != nil {
-			return "", err
+		if root == "" {
+			continue
 		}
-	}
-	return selected, nil
-}
-
-// ValidateBindingRoot checks the entire binding tree, including inactive paths.
-func ValidateBindingRoot(dir string) error {
-	roots, err := BindingRoots(dir, os.Getenv("GOWORK"))
-	if err != nil {
-		return err
-	}
-	_, err = walkBindingRoots(roots, nil)
-	return err
-}
-
-// Lstat the two parents individually. WalkDir does not follow symlinks
-// below its root, but it cannot detect links higher up in the path.
-func walkBindings(root string, visit func(path, file string) error) error {
-	if root == "" {
-		return nil
-	}
-	linkError := func(path string) error {
-		return fmt.Errorf("aop: %s: symlink not allowed; use a real directory or file", path)
-	}
-	for _, part := range []string{".hf", "aop"} {
-		root = filepath.Join(root, part)
-		info, err := os.Lstat(root)
+		// Do not follow symlinks, including the parent of the binding tree.
+		parent := filepath.Join(root, ".hf")
+		info, err := os.Lstat(parent)
 		if errors.Is(err, fs.ErrNotExist) {
-			return nil
+			continue
 		}
 		if err != nil {
 			return err
-		}
-		if info.Mode()&fs.ModeSymlink != 0 {
-			return linkError(root)
 		}
 		if !info.IsDir() {
-			return fmt.Errorf("aop: %s: expected a directory", root)
+			return legacy(parent)
 		}
-	}
-	return filepath.WalkDir(root, func(file string, d fs.DirEntry, err error) error {
+		dir := filepath.Join(parent, "aop")
+		err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				if path == dir && errors.Is(err, fs.ErrNotExist) {
+					return nil
+				}
+				return err
+			}
+			if d.Type()&fs.ModeSymlink != 0 || !d.IsDir() && (path == dir || strings.HasSuffix(path, ".go")) {
+				return legacy(path)
+			}
+			return nil
+		})
 		if err != nil {
 			return err
 		}
-		if d.Type()&fs.ModeSymlink != 0 {
-			return linkError(file)
-		}
-		if d.IsDir() || !strings.HasSuffix(file, ".go") {
-			return nil
-		}
-		rel, err := filepath.Rel(root, filepath.Dir(file))
-		if err != nil {
-			return err
-		}
-		path := filepath.ToSlash(rel)
-		if d.Name() != "bind.go" || !d.Type().IsRegular() || module.CheckImportPath(path) != nil || strings.Contains(path, "...") {
-			return fmt.Errorf("%s: expected .hf/aop/<import-path>/bind.go", file)
-		}
-		if visit == nil {
-			return nil
-		}
-		return visit(path, file)
-	})
-}
-
-// HashBindings includes the ordered target paths and complete rule sources in
-// the binding directory (used by hf dev to watch all rule edits).
-func HashBindings(w io.Writer, root string) error {
-	return walkBindings(root, func(path, file string) error {
-		return hashBindingFile(w, path, file)
-	})
-}
-
-// HashSelectedBindings digests only the active target rules selected for this
-// build so edits to build-tag-excluded rules keep the Go build cache warm.
-func HashSelectedBindings(w io.Writer, root string, targets []string) error {
-	if root == "" || len(targets) == 0 {
-		return nil
-	}
-	want := make(map[string]bool, len(targets))
-	for _, path := range targets {
-		if path != "command-line-arguments" {
-			want[path] = true
-		}
-	}
-	if len(want) == 0 {
-		return nil
-	}
-	if err := walkBindings(root, func(path, file string) error {
-		if !want[path] {
-			return nil
-		}
-		delete(want, path)
-		return hashBindingFile(w, path, file)
-	}); err != nil {
-		return err
-	}
-	for _, missing := range slices.Sorted(maps.Keys(want)) {
-		return fmt.Errorf("aop: missing selected binding %s", missing)
 	}
 	return nil
-}
-
-func hashBindingFile(w io.Writer, path, file string) error {
-	data, err := os.ReadFile(file)
-	if err != nil {
-		return err
-	}
-	_, err = fmt.Fprintf(w, "bind:%d:%s:%d:%s\n", len(path), path, len(data), data)
-	return err
 }
 
 // Cross-package analysis must never launch another copy of the proxy.
@@ -258,50 +159,95 @@ func goList(dir string, flags, targets []string, options ...string) ([]byte, err
 	return data, nil
 }
 
-// Ask the active Go command for the tags it will apply. HF itself may have
-// been built for a different release or architecture. -find avoids imports.
-func bindingContext(dir string, flags []string) (*build.Context, error) {
-	const format = `{{define "tags"}}[{{range $i, $tag := .}}{{if $i}},{{end}}{{printf "%q" $tag}}{{end}}]{{end}}
-{{with context}}{
-	"GOOS":"{{.GOOS}}", "GOARCH":"{{.GOARCH}}", "Compiler":"{{.Compiler}}", "CgoEnabled":{{.CgoEnabled}},
-	"BuildTags":{{template "tags" .BuildTags}},
-	"ToolTags":{{template "tags" .ToolTags}},
-	"ReleaseTags":{{template "tags" .ReleaseTags}}
-}{{end}}`
-	data, err := goList(dir, flags, []string{"unsafe"}, "-find", "-f", format)
-	if err != nil {
-		return nil, err
-	}
-	var ctx build.Context
-	if err := json.Unmarshal(data, &ctx); err != nil {
-		return nil, fmt.Errorf("aop: go list context: %w", err)
-	}
-	return &ctx, nil
-}
+type overlayMode uint8
+
+const (
+	inspectSources overlayMode = iota
+	buildCommands
+	buildTests
+)
 
 // NewOverlay prepares the active production files for inspection or building.
 func NewOverlay(dir string, flags []string, patterns ...string) (*Overlay, error) {
-	return BuildOverlay(dir, flags, patterns, false)
+	return newOverlay(dir, flags, patterns, inspectSources)
 }
 
-// BuildOverlay selects external bindings first, then resolves imports added
-// by those bindings. The Go command and its tools share one overlay.
+// BuildOverlay discovers cross-package Weave rules and runtime imports in one
+// dependency pass. The Go command and its tools share one overlay.
 func BuildOverlay(dir string, flags, patterns []string, tests bool) (*Overlay, error) {
-	return buildOverlay(dir, flags, patterns, tests, nil)
+	mode := buildCommands
+	if tests {
+		mode = buildTests
+	}
+	return newOverlay(dir, flags, patterns, mode)
 }
 
-func buildOverlay(dir string, flags, patterns []string, tests bool, roots []string) (*Overlay, error) {
+func newOverlay(dir string, flags, patterns []string, mode overlayMode) (*Overlay, error) {
 	for _, pattern := range patterns {
 		if pattern == "" || strings.HasPrefix(pattern, "-") {
 			return nil, fmt.Errorf("expected a Go package pattern, got %q", pattern)
 		}
 	}
-	o, err := bindingOverlay(dir, flags, roots)
+	o := &Overlay{
+		Replace:  make(map[string]string),
+		original: make(map[string]string),
+	}
+	env, err := bindingEnv(dir)
 	if err != nil {
 		return nil, err
 	}
-	if len(patterns) > 0 && compilerFlag(flags, "-overlay") == "" {
-		if err := o.runtimeImports(dir, flags, patterns, tests); err != nil {
+	if env.GOMOD != "" && env.GOMOD != os.DevNull {
+		o.Root, o.ModFile = filepath.Dir(env.GOMOD), env.GOMOD
+	}
+	if err := CheckLegacyBindings(env.bindingRoots()...); err != nil {
+		return nil, err
+	}
+	if compilerFlag(flags, "-overlay") != "" {
+		// The caller has already selected the build's overlay.
+		return o, nil
+	}
+	// GOFLAGS accepts whole arguments in single or double quotes.
+	for rest := strings.TrimSpace(env.GOFLAGS); rest != ""; rest = strings.TrimSpace(rest) {
+		arg := rest
+		if rest[0] == '\'' || rest[0] == '"' {
+			var ok bool
+			arg, rest, ok = strings.Cut(rest[1:], rest[:1])
+			if !ok {
+				return nil, errors.New("aop: unterminated quote in GOFLAGS")
+			}
+		} else if i := strings.IndexAny(rest, " \t\n\r"); i >= 0 {
+			arg, rest = rest[:i], rest[i:]
+		} else {
+			rest = ""
+		}
+		key, value, _ := strings.Cut(strings.TrimLeft(arg, "-"), "=")
+		switch key {
+		case "coverprofile", "test.coverprofile":
+			o.profile = value
+		case "outputdir", "test.outputdir":
+			o.outputDir = value
+		case "modfile":
+			env.modFile = value
+		case "toolexec":
+			o.HasToolExec = true
+		case "overlay":
+			return nil, errors.New("aop: cannot combine GOFLAGS -overlay with HF overlays")
+		}
+	}
+	if file := compilerFlag(flags, "-modfile"); file != "" {
+		env.modFile = file
+	}
+	if env.modFile != "" {
+		o.ModFile = env.modFile
+	}
+	if o.ModFile != "" && !filepath.IsAbs(o.ModFile) {
+		o.ModFile, err = filepath.Abs(filepath.Join(dir, o.ModFile))
+		if err != nil {
+			return nil, err
+		}
+	}
+	if len(patterns) > 0 {
+		if err := o.prepare(dir, flags, patterns, mode, env); err != nil {
 			o.Close()
 			return nil, err
 		}
@@ -309,90 +255,39 @@ func buildOverlay(dir string, flags, patterns []string, tests bool, roots []stri
 	return o, nil
 }
 
-func bindingOverlay(dir string, flags, roots []string) (*Overlay, error) {
-	o := &Overlay{
-		Replace:  make(map[string]string),
-		original: make(map[string]string),
-	}
-	if compilerFlag(flags, "-overlay") != "" {
-		// The caller has already selected the build's overlay.
-		return o, ValidateBindingRoot(dir)
-	}
-	work := os.Getenv("GOWORK")
-	env, err := bindingEnv(dir, work)
-	if err != nil {
-		return nil, err
-	}
-	if roots == nil {
-		roots = env.bindingRoots(work)
-	}
-	for arg := range strings.FieldsSeq(env.GOFLAGS) {
-		flag := strings.TrimLeft(arg, "'\"-")
-		key, _, _ := strings.Cut(flag, "=")
-		switch key {
-		case "toolexec":
-			o.HasToolExec = true
-		case "overlay":
-			return nil, errors.New("aop: cannot combine GOFLAGS -overlay with HF overlays")
-		}
-	}
-	var ctx *build.Context
-	root, err := walkBindingRoots(roots, func(path, file string) error {
-		if ctx == nil {
-			var err error
-			ctx, err = bindingContext(dir, flags)
-			if err != nil {
-				return err
-			}
-		}
-		ok, err := ctx.MatchFile(filepath.Dir(file), filepath.Base(file))
-		if ok {
-			o.targets = append(o.targets, path)
-		}
-		return err
-	})
-	if err != nil || len(o.targets) == 0 {
-		return o, err
-	}
-	o.UsesAOP = true
-	o.root = root
-	data, err := goList(dir, flags, o.targets, "-json=Dir,ImportPath,Name,Module,GoFiles,CgoFiles,TestGoFiles")
-	if err != nil {
-		return nil, err
-	}
-	if err := o.ensureTempDir(); err != nil {
-		return nil, err
-	}
-	if err := o.resolve(data, env, flags); err != nil {
-		o.Close()
-		return nil, err
-	}
-	return o, nil
+type moduleCopy struct {
+	version, dir string
 }
 
-func (o *Overlay) resolve(data []byte, env goEnv, flags []string) error {
-	copies := map[string]string{}
-	dec := json.NewDecoder(bytes.NewReader(data))
+func (o *Overlay) resolveCrossBundles(
+	bundles map[string]*crossBundle,
+	pkgs map[string]listedPackage,
+	env goEnv,
+) error {
+	if len(bundles) == 0 {
+		return nil
+	}
+	if err := o.ensureTempDir(); err != nil {
+		return err
+	}
+	o.UsesAOP = true
+	o.targets = slices.Sorted(maps.Keys(bundles))
+
+	modCache := physicalDir(env.GOMODCACHE)
+	copies := map[string]moduleCopy{}
 	for _, path := range o.targets {
-		var p struct {
-			Dir, ImportPath, Name          string
-			GoFiles, CgoFiles, TestGoFiles []string
-			Module                         *overlayModule
-		}
-		if err := dec.Decode(&p); err != nil {
-			return fmt.Errorf("aop target %s: %w", path, err)
-		}
-		if p.Module == nil || p.ImportPath != path || p.Dir == "" || p.Name == "" || runtimePackage(path) {
-			return fmt.Errorf("unsupported aop target package %q", path)
-		}
+		b := bundles[path]
+		p := pkgs[path]
+		dir := p.Dir
 		// cmd/go rejects overlays inside GOMODCACHE. Reuse one isolated
 		// module copy for all selected packages from the same module.
 		m := p.Module
-		if rel, err := filepath.Rel(env.GOMODCACHE, p.Dir); err == nil && filepath.IsLocal(rel) {
-			if m.Dir == "" || m.Version == "" {
+		physical := physicalDir(dir)
+		if rel, err := filepath.Rel(modCache, physical); err == nil && filepath.IsLocal(rel) {
+			if m == nil || m.Dir == "" || m.Version == "" {
 				return fmt.Errorf("cannot isolate module for %s", path)
 			}
-			if copies[m.Path] == "" {
+			if copies[m.Path].dir == "" {
 				private := filepath.Join(o.tmp, fmt.Sprintf("mod%d", len(copies)))
 				dst, err := m.materialize(env.GOMODCACHE, private)
 				if err != nil {
@@ -409,44 +304,93 @@ func (o *Overlay) resolve(data []byte, env goEnv, flags []string) error {
 				} else if err != nil {
 					return err
 				}
-				copies[m.Path] = dst
+				copies[m.Path] = moduleCopy{version: m.Version, dir: dst}
 			}
-			rel, err := filepath.Rel(m.Dir, p.Dir)
+			rel, err := filepath.Rel(physicalDir(m.Dir), physical)
 			if err != nil || !filepath.IsLocal(rel) {
 				return fmt.Errorf("invalid package directory for %s", path)
 			}
-			o.original[path] = p.Dir
-			p.Dir = filepath.Join(copies[m.Path], rel)
+			o.original[path] = dir
+			dir = filepath.Join(copies[m.Path].dir, rel)
 		}
-		if err := o.inject(path, p.Name, p.Dir, slices.Concat(p.GoFiles, p.CgoFiles, p.TestGoFiles)); err != nil {
+		if err := o.addBinding(filepath.Join(dir, virtualBinding), b); err != nil {
 			return err
 		}
 	}
 	if len(copies) == 0 {
 		return nil
 	}
-	return o.replaceModules(copies, env, flags)
+	return o.replaceModules(copies, env)
 }
 
-func (o *Overlay) inject(path, pkg, dir string, files []string) error {
-	bind := filepath.Join(dir, virtualBinding)
-	if err := o.checkVirtualFile(bind); err != nil {
+func (o *Overlay) addBinding(path string, b *crossBundle) error {
+	if o.Origins == nil {
+		o.Origins = make(map[string]string)
+	}
+	for i, d := range b.decls {
+		name := d.directiveName(i)
+		o.Origins[name] = d.pos.Filename
+		if name != d.sourceName() && filepath.Base(path) == virtualBinding {
+			end := d.fset.PositionFor(d.call.End(), false)
+			o.sites = append(o.sites, coverSite{
+				original: d.sourceName(), copy: b.targetPkg + "/" + filepath.Base(name),
+				start: coverPoint{d.pos.Line, d.pos.Column}, end: coverPoint{end.Line, end.Column},
+			})
+		}
+	}
+	return o.addSource(path, b.source)
+}
+
+// Scan comments so a literal //line directive inside a multiline
+// string in a provider survives the rewrite.
+func (o *Overlay) restoreBindingLines(data []byte) []byte {
+	var out bytes.Buffer
+	var scan scanner.Scanner
+	file := token.NewFileSet().AddFile("", -1, len(data))
+	scan.Init(file, data, func(token.Position, string) {}, scanner.ScanComments)
+	offset := 0
+	for {
+		pos, kind, lit := scan.Scan()
+		if kind == token.EOF {
+			break
+		}
+		if kind != token.COMMENT {
+			continue
+		}
+		const marker = "//line "
+		if rest, ok := strings.CutPrefix(lit, marker); ok {
+			path, _, _ := strings.Cut(rest, ":")
+			if name := o.Origins[path]; name != "" {
+				start := file.Offset(pos) + len(marker)
+				out.Write(data[offset:start])
+				out.WriteString(name)
+				offset = start + len(path)
+			}
+		}
+	}
+	out.Write(data[offset:])
+	return out.Bytes()
+}
+
+func (o *Overlay) addSource(path string, src []byte) error {
+	if _, err := os.Lstat(path); err == nil || o.Replace[path] != "" {
+		return fmt.Errorf("refusing to shadow %s", path)
+	} else if !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	o.Replace[bind] = filepath.Join(o.root, ".hf", "aop", filepath.FromSlash(path), "bind.go")
-	if err := o.runtimeFile(filepath.Join(dir, virtualRuntime), pkg, false); err != nil {
+	if err := o.ensureTempDir(); err != nil {
 		return err
 	}
-	info, err := os.Stat(dir)
-	if err != nil {
+	backing := filepath.Join(o.tmp, fmt.Sprintf("source%d.go", len(o.Replace)))
+	if err := os.WriteFile(backing, src, 0600); err != nil {
 		return err
 	}
-	o.bound = append(o.bound, boundPackage{dir: dir, info: info, files: files})
+	o.Replace[path] = backing
 	return nil
 }
 
-func (o *Overlay) replaceModules(copies map[string]string, env goEnv, flags []string) error {
-	if compilerFlag(append(strings.Fields(env.GOFLAGS), flags...), "-modfile") != "" {
+func (o *Overlay) replaceModules(copies map[string]moduleCopy, env goEnv) error {
+	if env.modFile != "" {
 		return errors.New("aop: cannot combine cached module targets with -modfile")
 	}
 	kind, file := "mod", env.GOMOD
@@ -463,10 +407,14 @@ func (o *Overlay) replaceModules(copies map[string]string, env goEnv, flags []st
 	}
 	args := []string{kind, "edit"}
 	for _, path := range slices.Sorted(maps.Keys(copies)) {
-		args = append(args, "-replace="+path+"="+copies[path])
+		c := copies[path]
+		if c.version != "" {
+			args = append(args, "-dropreplace="+path+"@"+c.version)
+		}
+		args = append(args, "-replace="+path+"="+c.dir)
 	}
 	cmd := exec.Command("go", append(args, shadow)...)
-	cmd.Dir = o.root
+	cmd.Dir = filepath.Dir(file)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("aop: temporary go.%s: %w: %s", kind, err, out)
 	}
@@ -495,9 +443,17 @@ func (o *Overlay) Flags(flags []string) ([]string, error) {
 // go list reports the virtual filename. Read the same backing file passed
 // to the compiler, including for source analysis of imported advice.
 func OverlayFiles(flags []string) (map[string]string, error) {
+	o, err := readOverlay(flags)
+	if err != nil {
+		return nil, err
+	}
+	return o.Replace, nil
+}
+
+func readOverlay(flags []string) (*Overlay, error) {
 	path := compilerFlag(flags, "-overlay")
 	if path == "" {
-		return nil, nil
+		return &Overlay{}, nil
 	}
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -507,5 +463,5 @@ func OverlayFiles(flags []string) (map[string]string, error) {
 	if err := json.Unmarshal(data, &o); err != nil {
 		return nil, err
 	}
-	return o.Replace, nil
+	return &o, nil
 }

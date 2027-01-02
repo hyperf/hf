@@ -148,4 +148,9 @@ var _ = alias.Require(alias.Weave(Read, alias.WithAspect(alias.Func(guard)), ali
 	has(check(false, "--json"), `"state":"orphan"`, "build tags", "catalog/zz_hyperf_weave.gen.go")
 	writeTestFile(t, sub, "zz_hyperf_weave.gen.go", "package catalog\n")
 	has(check(false, "--json"), "unrecognized")
+	if err := os.Mkdir(filepath.Join(dir, "client.go"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, dir, "client.go/client.go", "package client\n")
+	has(check(true, "--json", "./client.go"), `"ok":true`)
 }

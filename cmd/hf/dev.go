@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/hyperf/hf/config"
-	"github.com/hyperf/hf/internal/aopcompiler"
 	"github.com/hyperf/hf/internal/compiler"
 )
 
@@ -171,11 +170,7 @@ func runDev(args []string) (err error) {
 	interrupts := make(chan os.Signal, 2)
 	signal.Notify(interrupts, os.Interrupt, syscall.SIGTERM)
 	defer signal.Stop(interrupts)
-	bindings, err := aopcompiler.BindingRoots(root, applicationWork())
-	if err != nil {
-		return err
-	}
-	last, err := devInputs(root, bindings...)
+	last, err := devInputs(root)
 	if err != nil {
 		return err
 	}
@@ -190,7 +185,7 @@ func runDev(args []string) (err error) {
 	defer ticker.Stop()
 	var dirty time.Time
 	scan := func() error {
-		current, err := devInputs(root, bindings...)
+		current, err := devInputs(root)
 		if err != nil {
 			return err
 		}

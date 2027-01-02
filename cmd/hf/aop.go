@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/hyperf/hf/internal/aopcompiler"
+	"golang.org/x/mod/modfile"
 )
 
 func runAOPInspect(args []string) error {
@@ -58,19 +59,29 @@ func runAOPInspect(args []string) error {
 		_, err = os.Stdout.WriteString(out)
 		return err
 	}
-	const inspectUsage = "usage: hf aop <explain|preview|usages> [PACKAGE] <target|aspect|annotation>"
-	if len(args) < 2 || len(args) > 3 {
+	const inspectUsage = "usage: hf aop <explain|preview|usages> [-from PATTERN] [PACKAGE] <target|aspect|annotation>"
+	if len(args) < 2 {
 		return errors.New(inspectUsage)
 	}
-	switch args[0] {
+	cmd := args[0]
+	switch cmd {
 	case "explain", "usages", "preview":
 	default:
 		return errors.New(inspectUsage)
 	}
+	fs := flag.NewFlagSet("hf aop "+cmd, flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	from := fs.String("from", "", "package pattern used to discover cross-package bindings")
+	if err := fs.Parse(args[1:]); err != nil {
+		return fmt.Errorf("%w\n%s", err, inspectUsage)
+	}
+	if fs.NArg() < 1 || fs.NArg() > 2 {
+		return errors.New(inspectUsage)
+	}
 	pattern := "./..."
-	query := args[1]
-	if len(args) == 3 {
-		pattern, query = args[1], args[2]
+	query := fs.Arg(0)
+	if fs.NArg() == 2 {
+		pattern, query = fs.Arg(0), fs.Arg(1)
 		if pattern == "" || strings.HasPrefix(pattern, "-") {
 			return errors.New(inspectUsage)
 		}
@@ -78,7 +89,7 @@ func runAOPInspect(args []string) error {
 	if query == "" || strings.HasPrefix(query, "-") {
 		return errors.New(inspectUsage)
 	}
-	out, err := aopcompiler.Inspect(args[0], pattern, query)
+	out, err := aopcompiler.InspectFrom("", cmd, *from, pattern, query)
 	if err != nil {
 		return err
 	}
@@ -87,13 +98,15 @@ func runAOPInspect(args []string) error {
 }
 
 type aopGoArgs struct {
-	dir       string
-	prefix    []string
-	rest      []string
-	selection []string
-	patterns  []string
-	fileEnd   int
-	modfile   string
+	dir                string
+	prefix             []string
+	rest               []string
+	selection          []string
+	patterns           []string
+	fileEnd            int
+	profile, outputDir string
+	profileArg         int
+	profilePrefix      string
 }
 
 func parseAOPGoArgs(command string, args []string) (aopGoArgs, error) {
@@ -200,6 +213,19 @@ func (p *aopGoArgs) readFlag(args []string, test bool) (consumed int, custom boo
 	if !inline && takesValue && len(args) > 1 {
 		value, consumed = args[1], 2
 	}
+	if test {
+		switch strings.TrimPrefix(name, "test.") {
+		case "coverprofile":
+			p.profile = value
+			p.profileArg = len(p.rest) - len(args) + consumed
+			p.profilePrefix = ""
+			if inline {
+				p.profilePrefix = strings.TrimSuffix(args[0], value)
+			}
+		case "outputdir":
+			p.outputDir = value
+		}
+	}
 	switch name {
 	case "overlay":
 		return 0, false, errors.New("hf go: -overlay is unsupported for AOP analysis")
@@ -207,9 +233,6 @@ func (p *aopGoArgs) readFlag(args []string, test bool) (consumed int, custom boo
 		return 0, false, errors.New("conflicting -toolexec flag")
 	case "tags", "mod", "modfile":
 		p.selection = append(p.selection, "-"+name+"="+value)
-		if name == "modfile" {
-			p.modfile = value
-		}
 	case "race", "asan", "msan":
 		p.selection = append(p.selection, args[0])
 	}
@@ -278,12 +301,14 @@ func runAOPGo(args []string) error {
 	if err != nil {
 		return err
 	}
-	flag, err := aopToolexecFlag(parsed.dir, parsed.modfile, o, selection)
+	flag, err := aopToolexecFlag(o, selection)
 	if err != nil {
 		return err
 	}
 	if annotate {
-		if err := aopcompiler.Sync(parsed.dir, "./...", "sync", selection); err != nil {
+		// Snapshots describe production sources across the module. A test or
+		// single-command overlay may add or omit bindings.
+		if err := aopcompiler.Sync(parsed.dir, "./...", "sync", parsed.selection); err != nil {
 			return err
 		}
 	}
@@ -292,25 +317,44 @@ func runAOPGo(args []string) error {
 	cmdArgs = append(cmdArgs, parsed.prefix...)
 	cmdArgs = append(cmdArgs, flag)
 	cmdArgs = append(cmdArgs, selection[len(parsed.selection):]...)
+	var publish func() error
+	if args[0] == "test" {
+		var tmp string
+		tmp, publish = o.CoverProfile(parsed.dir, parsed.profile, parsed.outputDir)
+		if tmp != "" {
+			if parsed.profileArg == 0 {
+				cmdArgs = append(cmdArgs, "-coverprofile="+tmp)
+			} else {
+				parsed.rest = slices.Clone(parsed.rest)
+				parsed.rest[parsed.profileArg-1] = parsed.profilePrefix + tmp
+			}
+		}
+	}
 	cmdArgs = append(cmdArgs, parsed.rest[:parsed.fileEnd]...)
 	cmdArgs = append(cmdArgs, o.NamedFiles...)
 	cmdArgs = append(cmdArgs, parsed.rest[parsed.fileEnd:]...)
-	return forwardTool("go", cmdArgs)
+	if err := forwardTool("go", cmdArgs); err != nil {
+		return err
+	}
+	if publish != nil {
+		return publish()
+	}
+	return nil
 }
 
 func runAOPTool(args []string) error {
-	if len(args) < 4 {
+	if len(args) < 5 {
 		return errors.New("invalid internal aop-tool invocation")
 	}
-	for i := 2; i < len(args)-1; i++ {
+	for i := 3; i < len(args)-1; i++ {
 		if args[i] == "--" {
-			return aopProxy(args[0], args[1], args[i+1], args[i+2:], args[2:i])
+			return aopProxy(args[0], args[1], args[2], args[i+1], args[i+2:], args[3:i])
 		}
 	}
 	return errors.New("invalid internal aop-tool invocation")
 }
 
-func aopToolexecFlag(dir, modfile string, o *aopcompiler.Overlay, flags []string) (string, error) {
+func aopToolexecFlag(o *aopcompiler.Overlay, flags []string) (string, error) {
 	if testing.Testing() {
 		return "", errors.New("hf aop weaving requires running the compiled hf binary")
 	}
@@ -321,28 +365,27 @@ func aopToolexecFlag(dir, modfile string, o *aopcompiler.Overlay, flags []string
 	if strings.ContainsAny(exe, "\r\n\"") {
 		return "", fmt.Errorf("executable path contains invalid characters: %q", exe)
 	}
-	module, root, err := resolveModuleRoot(dir, modfile, flags)
+	// go env GOMOD locates the invoking module even when the build selects
+	// only named files or dependencies and go list reports no main package.
+	if o.Root == "" {
+		return "", errors.New("run inside a Go module")
+	}
+	data, err := os.ReadFile(o.ModFile)
 	if err != nil {
 		return "", err
+	}
+	module := modfile.ModulePath(data)
+	if module == "" || strings.ContainsAny(module+o.Root+o.ModFile, "\r\n\"") {
+		return "", errors.New("invalid Go module path or directory")
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, `-toolexec="%s" aop-tool %s "%s"`, exe, module, root)
+	fmt.Fprintf(&b, `-toolexec="%s" aop-tool "%s" "%s" "%s"`, exe, module, o.Root, o.ModFile)
 	var proxy []string
-	dependencies, err := o.DependencyPaths(module, root)
-	if err != nil {
-		return "", err
-	}
-	for _, path := range dependencies {
+	for _, path := range o.DependencyPaths(module) {
 		proxy = append(proxy, "-dependency="+path)
 	}
-	if o.BindingRoot() != "" {
-		proxy = append(proxy, "-bindings="+o.BindingRoot())
-		for _, target := range o.Targets() {
-			proxy = append(proxy, "-target="+target)
-		}
-		if o.NamedBound {
-			proxy = append(proxy, "-target=command-line-arguments")
-		}
+	for _, target := range o.Targets() {
+		proxy = append(proxy, "-target="+target)
 	}
 	for _, option := range append(proxy, flags...) {
 		if strings.ContainsAny(option, "\r\n\"") {
@@ -352,64 +395,6 @@ func aopToolexecFlag(dir, modfile string, o *aopcompiler.Overlay, flags []string
 	}
 	b.WriteString(" --")
 	return b.String(), nil
-}
-
-// resolveModuleRoot finds the active Go module path and directory for dir
-// (or the current working directory), working both with GOWORK=off and under
-// a multi-module go.work workspace.
-func resolveModuleRoot(dir, modfile string, flags []string) (string, string, error) {
-	target := dir
-	if target == "" {
-		var err error
-		target, err = os.Getwd()
-		if err != nil {
-			return "", "", err
-		}
-	}
-	absTarget, err := filepath.Abs(target)
-	if err != nil {
-		return "", "", err
-	}
-	if resolved, err := filepath.EvalSymlinks(absTarget); err == nil {
-		absTarget = resolved
-	}
-	listArgs := []string{"list", "-m"}
-	if modfile != "" {
-		listArgs = append(listArgs, "-modfile="+modfile)
-	}
-	for _, arg := range flags {
-		if strings.HasPrefix(arg, "-overlay=") {
-			listArgs = append(listArgs, arg)
-		}
-	}
-	listArgs = append(listArgs, "-f", "{{.Path}}\t{{.Dir}}")
-	cmd := exec.Command("go", listArgs...)
-	if dir != "" {
-		cmd.Dir = dir
-	}
-	cmd.Stderr = os.Stderr
-	out, err := cmd.Output()
-	if err != nil {
-		return "", "", err
-	}
-	var bestMod, bestDir string
-	for line := range strings.Lines(strings.TrimSpace(string(out))) {
-		mod, modDir, ok := strings.Cut(strings.TrimSpace(line), "\t")
-		if !ok || mod == "" || modDir == "" || mod == "command-line-arguments" {
-			continue
-		}
-		if resolved, err := filepath.EvalSymlinks(modDir); err == nil {
-			modDir = resolved
-		}
-		rel, err := filepath.Rel(modDir, absTarget)
-		if err == nil && (rel == "." || filepath.IsLocal(rel)) && len(modDir) >= len(bestDir) {
-			bestMod, bestDir = mod, modDir
-		}
-	}
-	if bestMod == "" || bestDir == "" || strings.ContainsAny(bestMod+bestDir, "\r\n\"") {
-		return "", "", errors.New("run inside a Go module")
-	}
-	return bestMod, bestDir, nil
 }
 
 func forwardTool(tool string, args []string) error {
@@ -424,21 +409,17 @@ func forwardTool(tool string, args []string) error {
 	return nil
 }
 
-func aopProxy(module, root, tool string, args, flags []string) error {
+func aopProxy(module, root, modFile, tool string, args, flags []string) error {
 	// Keep proxy-only options out of the nested go list commands.
 	var dependencies []string
 	for len(flags) > 0 && strings.HasPrefix(flags[0], "-dependency=") {
 		dependencies = append(dependencies, strings.TrimPrefix(flags[0], "-dependency="))
 		flags = flags[1:]
 	}
-	var bindings string
 	var targets []string
-	if len(flags) > 0 && strings.HasPrefix(flags[0], "-bindings=") {
-		bindings, flags = strings.TrimPrefix(flags[0], "-bindings="), flags[1:]
-		for len(flags) > 0 && strings.HasPrefix(flags[0], "-target=") {
-			targets = append(targets, strings.TrimPrefix(flags[0], "-target="))
-			flags = flags[1:]
-		}
+	for len(flags) > 0 && strings.HasPrefix(flags[0], "-target=") {
+		targets = append(targets, strings.TrimPrefix(flags[0], "-target="))
+		flags = flags[1:]
 	}
 	name := strings.TrimSuffix(filepath.Base(tool), ".exe")
 	if name == "cover" {
@@ -456,7 +437,7 @@ func aopProxy(module, root, tool string, args, flags []string) error {
 		return forwardTool(tool, args)
 	}
 	if len(args) == 1 && args[0] == "-V=full" {
-		return aopCompilerVersion(module, root, bindings, targets, tool, dependencies)
+		return aopCompilerVersion(module, root, modFile, tool, dependencies)
 	}
 	path, variant, _ := strings.Cut(os.Getenv("TOOLEXEC_IMPORTPATH"), " [")
 	compile := func(updated []string) error { return forwardTool(tool, updated) }
@@ -466,7 +447,7 @@ func aopProxy(module, root, tool string, args, flags []string) error {
 	if tested, ok := strings.CutSuffix(variant, ".test]"); ok && path == tested+"_test" {
 		base = tested
 	} else if slices.Contains(targets, path) {
-		return aopcompiler.CompileExternal(path, root, args, compile, flags...)
+		return aopcompiler.CompileExternal(path, module, root, args, compile, flags...)
 	}
 	local := base == "command-line-arguments" || base == module || strings.HasPrefix(base, module+"/")
 	if !local || slices.Contains(dependencies, base) {
@@ -475,9 +456,9 @@ func aopProxy(module, root, tool string, args, flags []string) error {
 	return aopcompiler.Compile(path, root, args, compile, flags...)
 }
 
-// Go keys cached actions by the compiler's -V=full result. Hash the proxy,
-// active bindings and module scope so unrelated go.mod or inactive rule edits keep the cache warm.
-func aopCompilerVersion(module, root, bindings string, targets []string, tool string, dependencies []string) error {
+// The compiler identity is shared by every package, including the standard
+// library. cmd/go already hashes each binding overlay as a target source file.
+func aopCompilerVersion(module, root, modFile, tool string, dependencies []string) error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err
@@ -498,10 +479,7 @@ func aopCompilerVersion(module, root, bindings string, targets []string, tool st
 			return err
 		}
 	}
-	if err := aopcompiler.HashModuleScope(h, module, root); err != nil {
-		return err
-	}
-	if err := aopcompiler.HashSelectedBindings(h, bindings, targets); err != nil {
+	if err := aopcompiler.HashModuleScope(h, module, root, modFile); err != nil {
 		return err
 	}
 	cmd := exec.Command(tool, "-V=full")
@@ -514,7 +492,7 @@ func aopCompilerVersion(module, root, bindings string, targets []string, tool st
 	return nil
 }
 
-// checkAOP includes applications whose only bindings live under .hf/aop.
+// checkAOP validates compile-time AOP bindings including active cross-package targets.
 func (out *projectOutput) checkAOP(dir string) (bool, error) {
 	const pattern = "./..."
 	o, err := aopcompiler.NewOverlay(dir, nil, pattern)
@@ -529,11 +507,5 @@ func (out *projectOutput) checkAOP(dir string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	external, err := aopcompiler.Check(dir, flags, append([]string{pattern}, o.Targets()...)...)
-	for _, pos := range external {
-		msg := pos + ": aop.Require only protects HF builds. Native go build ignores .hf/aop and go mod tidy skips .hf/. Keep required dependencies in ordinary Go source."
-		out.warnings = append(out.warnings, msg)
-		fmt.Fprintln(out.text, "warning:", msg)
-	}
-	return true, err
+	return true, o.Check(dir, flags, pattern)
 }

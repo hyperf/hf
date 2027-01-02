@@ -152,7 +152,7 @@ func unwovenBindings(root string, units []SourcePackage, origins map[string]stri
 		if h.Required {
 			kind = "required"
 		}
-		message := fmt.Sprintf("module %s: %s binding on %s.%s (%s) cannot be woven by hf build. Move the target into the application module or call the advice explicitly in the component.", modules[h.Package], kind, h.Package, h.Target, h.Advice)
+		message := fmt.Sprintf("module %s: %s binding on %s (%s) cannot be woven by hf build. Move the binding into the application module or call the advice explicitly in the component.", modules[h.Component], kind, h.Target, h.Advice)
 		result = append(result, DependencyBinding{h.Required, message})
 	}
 	return result, nil

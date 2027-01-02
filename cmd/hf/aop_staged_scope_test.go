@@ -56,11 +56,10 @@ var _ = aop.Weave(Read, aop.WithAspect(aop.Func(double)))
 			t.Skip("cgo disabled")
 		}
 		writeTestFile(t, child, "c.go", "package child\nimport \"C\"\nvar _ C.int\n")
-		// Supply the runtime archive explicitly so a wrongly woven build
-		// would succeed and cache 4. Force a fresh action for each order.
-		body := strings.Replace(src, "import (", `import (_ "github.com/hyperf/hf/aop/runtime"; `, 1)
+		// The child imports aop, so an incorrectly woven build could
+		// succeed and cache 4. Force a fresh action for each order.
 		for _, order := range [][]string{{inside, outside}, {outside, inside}} {
-			writeTestFile(t, child, "lib.go", body+fmt.Sprintf("// %q\n", order[0]))
+			writeTestFile(t, child, "lib.go", src+fmt.Sprintf("// %q\n", order[0]))
 			for _, tmp := range order {
 				t.Setenv("GOTMPDIR", tmp)
 				if got := strings.TrimSpace(runCmd(t, app, hf, "go", "run", ".")); got != "2" {

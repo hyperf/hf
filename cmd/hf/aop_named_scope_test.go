@@ -79,21 +79,4 @@ var _ = aop.Weave(Read, aop.WithAspect(aop.Func(double)))
 	t.Run("source only", func(t *testing.T) {
 		checkOrders(t, "4", "2")
 	})
-	t.Run("identical external bindings", func(t *testing.T) {
-		base := filepath.Join(app, ".hf/aop/example.org/app")
-		if err := os.MkdirAll(filepath.Join(base, "child"), 0755); err != nil {
-			t.Fatal(err)
-		}
-		for _, dir := range []string{base, filepath.Join(base, "child")} {
-			writeTestFile(t, dir, "bind.go", `package main
-import ("context"; "github.com/hyperf/hf/aop")
-func increment(_ context.Context, p aop.Point) error {
-	aop.SetArg(p, "n", aop.Arg[int](p, "n")+1)
-	return p.Proceed()
-}
-var _ = aop.Require(aop.Weave(Read, aop.WithAspect(aop.Func(increment)), aop.WithPriority(-1)))
-`)
-		}
-		checkOrders(t, "5", "3")
-	})
 }

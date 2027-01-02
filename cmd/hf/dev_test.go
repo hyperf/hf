@@ -100,7 +100,7 @@ func TestDevInputs(t *testing.T) {
 	}
 	read := func() map[string][32]byte {
 		t.Helper()
-		files, err := devInputs(root, root)
+		files, err := devInputs(root)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -172,7 +172,7 @@ func TestDevInputsSrcLayout(t *testing.T) {
 	}
 	read := func() map[string][32]byte {
 		t.Helper()
-		got, err := devInputs(root, parent)
+		got, err := devInputs(root)
 		if err != nil {
 			t.Fatal(err)
 		}

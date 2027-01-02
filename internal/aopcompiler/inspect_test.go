@@ -115,6 +115,21 @@ var _ = a.Weave(Run, a.WithAspect(a.Func(trim), a.Func(trim)))
 	if err == nil || !strings.Contains(err.Error(), "duplicate aspect") || len(got) != 0 {
 		t.Fatalf("expected plan error, got %+v, %v", got, err)
 	}
+
+	// Build validation must retain the original directory of a staged module.
+	o, err := NewOverlay(dir, nil, ".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer o.Close()
+	o.original["sample/helper"] = filepath.Join(dir, "original")
+	flags, err := o.Flags(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := o.Check(dir, flags, "."); err == nil || !strings.Contains(filepath.ToSlash(err.Error()), "original/reader.go:") {
+		t.Fatalf("expected error at original source: %v", err)
+	}
 }
 
 func TestBindingCgoPosition(t *testing.T) {

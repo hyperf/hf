@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/hyperf/hf/aop"
-	"github.com/hyperf/hf/aop/runtime"
+	"github.com/hyperf/hf/aop/internal/runtime"
 )
 
 type policy struct{ limit int }
@@ -44,14 +44,14 @@ func TestRequireWithoutWeaving(t *testing.T) {
 func TestFuncProcess(t *testing.T) {
 	ctx := t.Context()
 	meta := aop.Meta{Method: "read", HasContext: true, HasError: true}
-	frame := runtime.StartFull(&meta, nil, nil, nil, context.Background(), func(got context.Context) error {
+	frame := runtime.StartFull((*runtime.Meta)(&meta), nil, nil, nil, context.Background(), func(got context.Context) error {
 		if got != ctx {
 			t.Fatal("Func.Process lost the supplied context")
 		}
 		return context.Canceled
 	})
 	defer frame.Close()
-	p := frame.Point()
+	p := aop.Point(frame.Point())
 
 	var aspect aop.Aspect = aop.Func(forward)
 	if err := aspect.Process(ctx, p); err != context.Canceled {
@@ -66,12 +66,12 @@ func TestPointAccessors(t *testing.T) {
 	key := "old"
 	var values [2]int
 	var written [2]bool
-	frame := runtime.StartFull(&meta, recv, written[:], func() error { return nil }, nil, nil,
+	frame := runtime.StartFull((*runtime.Meta)(&meta), recv, written[:], func() error { return nil }, nil, nil,
 		runtime.Input("key", &key), runtime.Ann(policy{limit: 5}),
 		runtime.Output(0, &values[0]), runtime.Output(1, &values[1]),
 	)
 	defer frame.Close()
-	p := frame.Point()
+	p := aop.Point(frame.Point())
 
 	if aop.Receiver[*store](p) != recv || p.Meta() != meta {
 		t.Fatal("lost receiver or metadata")

@@ -4,6 +4,7 @@ package aopcompiler
 import (
 	"bytes"
 	"crypto/sha256"
+	_ "embed"
 	"errors"
 	"fmt"
 	"go/ast"
@@ -23,8 +24,9 @@ import (
 	"github.com/hyperf/hf/internal/aopcomments"
 )
 
-// RuntimePath is the canonical import path of the public AOP runtime package.
+// RuntimePath is the import path used by declarations and generated wrappers.
 const RuntimePath = "github.com/hyperf/hf/aop"
+const internalRuntimePath = RuntimePath + "/internal/runtime"
 
 type source struct {
 	path   string
@@ -34,23 +36,24 @@ type source struct {
 }
 
 type unit struct {
-	lang       string
-	dependency bool   // dependencies contribute listeners, not target rules
-	binding    string // the one application-owned source when binding into a dependency
-	required   map[*ast.ValueSpec][]*ast.CallExpr
-	fset       *token.FileSet
-	pkg        *types.Package
-	info       types.Info
-	sizes      types.Sizes
-	files      []*source
-	deps       *dependencies
-	providers  []*provider
-	listeners  listeners
-	advice     map[types.Object]*target
+	lang        string
+	dependency  bool   // dependencies contribute listeners, not target rules
+	binding     string // the one application-owned source when binding into a dependency
+	required    map[*ast.ValueSpec][]*ast.CallExpr
+	crossWeaves map[*ast.CallExpr]*ast.ValueSpec
+	fset        *token.FileSet
+	pkg         *types.Package
+	info        types.Info
+	sizes       types.Sizes
+	files       []*source
+	deps        *dependencies
+	providers   []*provider
+	listeners   listeners
+	advice      map[types.Object]*target
 }
 
 func runtimePackage(path string) bool {
-	return path == RuntimePath || path == RuntimePath+"/runtime" || path == RuntimePath+"/aoptest"
+	return path == RuntimePath || path == internalRuntimePath || path == RuntimePath+"/aoptest"
 }
 
 func compilerFlag(args []string, name string) string {
@@ -78,7 +81,18 @@ func Compile(path, root string, args []string, compile func([]string) error, fla
 }
 
 // CompileExternal is used only for a package selected by the binding overlay.
-func CompileExternal(path, root string, args []string, compile func([]string) error, flags ...string) error {
+func CompileExternal(path, module, root string, args []string, compile func([]string) error, flags ...string) error {
+	// With -trimpath cmd/go maps the target package directory to its import
+	// path. A binding's //line points into the declaring module instead.
+	rules := compilerFlag(args, "-trimpath")
+	first, _, _ := strings.Cut(rules, ";")
+	if _, dst, ok := strings.Cut(first, "=>"); ok && dst != "" && !filepath.IsAbs(dst) {
+		extra := ";" + root + "=>" + module
+		if phys := physicalDir(root); phys != root {
+			extra += ";" + phys + "=>" + module
+		}
+		args = setTrimPath(slices.Clone(args), rules+extra)
+	}
 	return compilePackage(path, root, args, compile, flags, true)
 }
 
@@ -95,11 +109,15 @@ func compilePackage(path, root string, args []string, compile func([]string) err
 	if runtimePackage(path) || slices.Contains(args, "-std") {
 		return compile(args)
 	}
-	var files []*source
-	for i, arg := range args {
-		if !strings.HasSuffix(arg, ".go") || strings.HasPrefix(arg, "-") {
-			continue
-		}
+	// cmd/go appends absolute source filenames after the compiler flags.
+	// Flag values such as -p github.com/nats-io/nats.go are not inputs.
+	first := len(args)
+	for first > 0 && strings.HasSuffix(args[first-1], ".go") && filepath.IsAbs(args[first-1]) {
+		first--
+	}
+	files := make([]*source, 0, len(args)-first)
+	for i := first; i < len(args); i++ {
+		arg := args[i]
 		data, err := os.ReadFile(arg)
 		if err != nil {
 			return err
@@ -148,14 +166,16 @@ func compilePackage(path, root string, args []string, compile func([]string) err
 	if bound && slices.ContainsFunc(files, func(f *source) bool { return marked(f.data) }) {
 		return u.compile(path, args, compile, flags)
 	}
-	if !bound && slices.ContainsFunc(files, func(f *source) bool { return bytes.Contains(f.data, []byte("OnAnnotation")) }) {
+	if !bound && slices.ContainsFunc(files, func(f *source) bool {
+		return bytes.Contains(f.data, []byte("OnAnnotation")) || bytes.Contains(f.data, []byte(bridgePrefix))
+	}) {
 		cfg := compilerFlag(args, "-importcfg")
 		if cfg != "" {
 			imports, err := os.ReadFile(cfg)
 			if err != nil {
 				return err
 			}
-			if bytes.Contains(imports, []byte(RuntimePath+"=")) {
+			if importcfgHas(imports, RuntimePath) {
 				return u.compile(path, args, compile, flags)
 			}
 		}
@@ -201,7 +221,8 @@ func (u *unit) compile(path string, args []string, compile func([]string) error,
 	if stamp == nil && slices.ContainsFunc(u.pkg.Scope().Names(), token.IsExported) && importsStampedArchive(args) {
 		stamp = pointStamp(u.pkg.Name(), u.files, buildID)
 	}
-	emit := len(targets) > 0 || len(u.providers) > 0 || len(u.listeners) > 0
+	needEntries := len(targets) > 0 || len(u.providers) > 0 || len(u.listeners) > 0
+	emit := needEntries || len(u.required) > 0 || len(u.crossWeaves) > 0
 	if !emit && stamp == nil {
 		return compile(args)
 	}
@@ -212,7 +233,7 @@ func (u *unit) compile(path string, args []string, compile func([]string) error,
 	defer os.RemoveAll(dir)
 	updated := slices.Clone(args)
 	if emit {
-		if err := u.emit(dir, &updated, targets); err != nil {
+		if err := u.emit(dir, &updated, targets, needEntries); err != nil {
 			return err
 		}
 	}
@@ -226,15 +247,42 @@ func (u *unit) compile(path string, args []string, compile func([]string) error,
 	return compile(trimPaths(updated, dir))
 }
 
-const bridgeContext = "HF_AOP_Bridge_Context"
+const bridgePrefix = "HF_AOP_Bridge_"
+const bridgeContext = bridgePrefix + "Context"
 
-// Every registration imports aop, but it need not import context directly.
-// Keep this alias confined to compiler inputs, like the generated bridges.
-// It uses cmd/go's actual context archive even with -trimpath, -gcflags or
-// a toolchain that separates public type data from compiler archives.
+// Generated wrappers outside the aop tree cannot import its internal runtime.
+// Add typed entry points to aop only while compiling with HF.
+//
+//go:embed facade.go.tmpl
+var facade []byte
+
 func compileFacade(args []string, compile func([]string) error) error {
-	const src = "package aop\nimport \"context\"\ntype " + bridgeContext + " = context.Context\n"
-	return compileExtra("hf_context.go", []byte(src), args, compile)
+	cfg, err := os.ReadFile(compilerFlag(args, "-importcfg"))
+	if err != nil {
+		return err
+	}
+	// Let legacy applications build normally unless they use bindings.
+	// The declaration checker reports the migration at the call site.
+	if !importcfgHas(cfg, internalRuntimePath) {
+		return compile(args)
+	}
+	return compileExtra("hf_facade.go", facade, args, compile)
+}
+
+// importcfgHas reports whether cfg binds path directly (packagefile) or through
+// an importmap (e.g. -coverpkg test variants or vendoring).
+func importcfgHas(cfg []byte, path string) bool {
+	for line := range strings.Lines(string(cfg)) {
+		key, rest, ok := strings.Cut(strings.TrimSpace(line), " ")
+		if !ok || (key != "packagefile" && key != "importmap") {
+			continue
+		}
+		name, _, ok := strings.Cut(rest, "=")
+		if ok && name == path {
+			return true
+		}
+	}
+	return false
 }
 
 func compileExtra(name string, data []byte, args []string, compile func([]string) error) error {
@@ -266,7 +314,7 @@ func (u *unit) pointStamp(buildID string) []byte {
 			}
 			// Consumers also inspect the bodies of deferred Point helpers.
 			for param := range fn.Signature().Params().Variables() {
-				if named(param.Type(), RuntimePath+"/runtime", "Point") {
+				if named(param.Type(), RuntimePath, "Point") {
 					return pointStamp(u.pkg.Name(), u.files, buildID)
 				}
 			}
@@ -313,7 +361,7 @@ func marked(data []byte) bool {
 	}
 	// Escaped imports can hide the package path, but not its identifiers.
 	if bytes.IndexByte(data, '\\') >= 0 {
-		for _, name := range []string{"Weave", "Match", "With", "Require", "OnAnnotation", "Bind", "Annotate", "Before", "Around", "Tag"} {
+		for _, name := range []string{"Weave", "Match", "With", "Require", "OnAnnotation", "Bind", "Annotate", "Before", "Around", "Tag", bridgePrefix} {
 			if bytes.Contains(data, []byte(name)) {
 				return true
 			}
@@ -510,24 +558,23 @@ func hasForeignVirtualGoMod(root, dir string, overlay map[string]string) bool {
 	}
 }
 
-// SkipScopeDir reports directory names excluded from module-ownership checks
-// and -V=full cache scope hashing.
+// SkipScopeDir excludes directories from -V=full cache scope hashing.
 func SkipScopeDir(name string) bool {
 	return name == "vendor" || name == "node_modules" || strings.HasPrefix(name, ".")
 }
 
 // HashModuleScope writes a deterministic digest input for root's ownership
-// boundary: root go.mod directives referencing module (or its subpaths) plus
+// boundary: active module file directives referencing module (or its subpaths) plus
 // sorted relative paths of top-level nested go.mod directories under root.
 // Unrelated third-party dependencies and comments are excluded so GOCACHE
 // remains warm while nested module split/merge invalidates accurately.
-func HashModuleScope(w io.Writer, module, root string) error {
+func HashModuleScope(w io.Writer, module, root, modFile string) error {
 	resolved, err := filepath.EvalSymlinks(root)
 	if err != nil {
 		return err
 	}
 	root = resolved
-	data, err := os.ReadFile(filepath.Join(root, "go.mod"))
+	data, err := os.ReadFile(modFile)
 	if err != nil {
 		return err
 	}
@@ -645,7 +692,7 @@ func ownsDirectory(root, path string) (bool, error) {
 			return false, err
 		}
 		parent := filepath.Dir(dir)
-		if dir == parent || SkipScopeDir(filepath.Base(dir)) {
+		if dir == parent || filepath.Base(dir) == "vendor" || filepath.Base(dir) == "node_modules" {
 			return false, nil
 		}
 		dir = parent
@@ -655,22 +702,41 @@ func ownsDirectory(root, path string) (bool, error) {
 // Strip the staging directory from the archive while preserving the
 // caller's rewrites for original sources and //line directives.
 func trimPaths(args []string, dir string) []string {
-	rule := dir + "=>"
-	for i, arg := range args {
+	return setTrimPath(args, dir+"=>;"+compilerFlag(args, "-trimpath"))
+}
+
+func setTrimPath(args []string, rules string) []string {
+	for i, arg := range slices.Backward(args) {
 		switch {
 		case arg == "-trimpath" && i+1 < len(args):
-			args[i+1] = rule + ";" + args[i+1]
+			args[i+1] = rules
 			return args
 		case strings.HasPrefix(arg, "-trimpath="):
-			args[i] = "-trimpath=" + rule + ";" + strings.TrimPrefix(arg, "-trimpath=")
+			args[i] = "-trimpath=" + rules
 			return args
 		}
 	}
-	return slices.Insert(args, 0, "-trimpath", rule)
+	return slices.Insert(args, 0, "-trimpath", rules)
 }
 
-func (f *source) parse(fset *token.FileSet) error {
-	tree, err := parser.ParseFile(fset, f.path, f.data, parser.ParseComments|parser.SkipObjectResolution)
+func (f *source) parse(fset *token.FileSet, flags ...string) error {
+	// Restore physical locations for diagnostics and generated code, but
+	// keep the cache stamp input (f.data) independent of the checkout.
+	data := f.data
+	if len(flags) > 0 && bytes.Contains(data, []byte("// Code generated by hf aop; DO NOT EDIT.")) {
+		o, err := readOverlay(flags)
+		if err != nil {
+			return err
+		}
+		for virtual, backing := range o.Replace {
+			name := filepath.Base(virtual)
+			if (name == virtualBinding || name == internalTestBinding) && backing == f.originalPath() {
+				data = o.restoreBindingLines(data)
+				break
+			}
+		}
+	}
+	tree, err := parser.ParseFile(fset, f.path, data, parser.ParseComments|parser.SkipObjectResolution)
 	if err != nil {
 		return err
 	}
@@ -683,7 +749,7 @@ func (f *source) parse(fset *token.FileSet) error {
 func (u *unit) check(path string, deps *dependencies) error {
 	u.deps = deps
 	for _, f := range u.files {
-		if err := f.parse(u.fset); err != nil {
+		if err := f.parse(u.fset, deps.flags...); err != nil {
 			return err
 		}
 	}

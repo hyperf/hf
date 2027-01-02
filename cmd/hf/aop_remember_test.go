@@ -18,6 +18,13 @@ go 1.26.0
 require github.com/hyperf/hf v0.0.0
 replace github.com/hyperf/hf => %q
 `, filepath.ToSlash(repo)))
+	if err := os.MkdirAll(filepath.Join(dir, "asp"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(dir, "asp"), "asp.go", `package asp
+import ("context"; a "github.com/hyperf/hf/aop")
+func Observe(_ context.Context, q a.Point) error { return q.Proceed() }
+`)
 	writeTestFile(t, dir, "main.go", `package main
 import (
 	"context"
@@ -37,16 +44,11 @@ var _ = a.Require(a.Weave(run, a.WithAspect(a.Func(trace))))
 func main() { println(run()) }
 `)
 	runCmd(t, dir, "go", "list", "-mod=mod", "-deps", ".")
-	bindings := filepath.Join(dir, ".hf/aop/github.com/hyperf/hf/cache")
-	if err := os.MkdirAll(bindings, 0755); err != nil {
-		t.Fatal(err)
-	}
 	for _, method := range []string{"", "Get", "Remember", "fill"} {
 		if method != "" {
-			writeTestFile(t, bindings, "bind.go", fmt.Sprintf(`package cache
-import ("context"; a "github.com/hyperf/hf/aop")
-func observe(_ context.Context, q a.Point) error { return q.Proceed() }
-var _ = a.Require(a.Weave((*Store).%s, a.WithAspect(a.Func(observe))))
+			writeTestFile(t, dir, "bind_cache.go", fmt.Sprintf(`package main
+import ("example.org/app/asp"; a "github.com/hyperf/hf/aop")
+var _ = a.Require(a.Weave(a.Match("Store.%s").In("github.com/hyperf/hf/cache"), a.WithAspect(a.Func(asp.Observe))))
 `, method))
 		}
 		if method == "" || method == "Get" {

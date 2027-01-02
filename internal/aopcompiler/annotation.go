@@ -64,7 +64,7 @@ func (d *declaration) register(id *ast.Ident) error {
 	key := sha256.Sum256([]byte(types.TypeString(types.Unalias(typ), nil)))
 	name := types.Unalias(typ).(*types.Named).Obj().Name()
 	for i := range d.hooks {
-		bridge := fmt.Sprintf("HF_AOP_Bridge_%s_%x_%d", name, key[:8], i)
+		bridge := fmt.Sprintf(bridgePrefix+"%s_%x_%d", name, key[:8], i)
 		if obj := d.pkg.Scope().Lookup(bridge); obj != nil {
 			return d.errorf(obj.Pos(), "%s conflicts with OnAnnotation at %s", bridge, d.at(id.Pos()))
 		}
@@ -108,7 +108,7 @@ func (d *declaration) addAnnotation(arg *ast.Expr) error {
 		return d.errorf(a.pos, "nil annotation provider")
 	}
 	if sig, ok := a.typ.Underlying().(*types.Signature); ok {
-		a.withMeta = sig.Params().Len() == 1 && named(sig.Params().At(0).Type(), RuntimePath+"/runtime", "Meta")
+		a.withMeta = sig.Params().Len() == 1 && named(sig.Params().At(0).Type(), RuntimePath, "Meta")
 		if sig.Results().Len() != 1 || sig.Params().Len() != 0 && !a.withMeta {
 			return d.errorf(a.pos, "annotation provider must be func() A or func(aop.Meta) A")
 		}

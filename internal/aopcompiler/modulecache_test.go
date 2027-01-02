@@ -49,6 +49,9 @@ func TestOverlayModuleCache(t *testing.T) {
 			t.Fatalf("concurrent overlays did not share a private copy: %v", paths)
 		}
 	}
+	if entries, err := os.ReadDir(filepath.Dir(copied)); err != nil || len(entries) != 1 {
+		t.Fatalf("concurrent publication left staging files: %v, %v", entries, err)
+	}
 	asset := filepath.Join(copied, "assets", "value")
 	info, err := os.Stat(asset)
 	if err != nil || info.Mode().Perm()&0222 != 0 {

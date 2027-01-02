@@ -139,7 +139,7 @@ func (b *pointBinder) checkDeferredHelper(call *ast.CallExpr, index int, outer s
 		return fmt.Errorf("cannot verify helper body")
 	}
 	param := helper.sig.Params().At(index)
-	if !named(param.Type(), RuntimePath+"/runtime", "Point") {
+	if !named(param.Type(), RuntimePath, "Point") {
 		return fmt.Errorf("expected an explicit Point parameter")
 	}
 	// The imported signature and the rechecked source can have distinct

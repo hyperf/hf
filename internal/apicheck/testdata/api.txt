@@ -6,8 +6,21 @@
 .	func CreateProject(root string, name string, opts ProjectOptions) error
 .	func CreateVersion(root string, name string, version string) error
 .	type ProjectOptions struct
+aop	field Meta.HasContext bool
+aop	field Meta.HasError bool
+aop	field Meta.Method string
+aop	field Meta.Package string
+aop	field Meta.Receiver string
+aop	field UnhandledError.Err error
+aop	field UnhandledError.Meta Meta
 aop	func (Func).Process(ctx context.Context, p Point) error
 aop	func (Matcher).Exclude(patterns ...string) Matcher
+aop	func (Matcher).In(pkgPath string) Matcher
+aop	func (Point).Meta() Meta
+aop	func (Point).Proceed() error
+aop	func (Point).ProceedContext(ctx context.Context) error
+aop	func (UnhandledError).Error() string
+aop	func (UnhandledError).Unwrap() error
 aop	func Annotation[A any](p Point) (A, bool)
 aop	func Arg[T any](p Point, name string) T
 aop	func Match(patterns ...string) Matcher
@@ -27,11 +40,11 @@ aop	func WithRequireError() weaveOption
 aop	type Aspect interface{Process(ctx context.Context, p Point) error}
 aop	type Func func(ctx context.Context, p Point) error
 aop	type Matcher struct
-aop	type Meta = aop/runtime.Meta
-aop	type Point = aop/runtime.Point
+aop	type Meta struct
+aop	type Point struct
 aop	type RequireContext struct
 aop	type RequireError struct
-aop	type UnhandledError = aop/runtime.UnhandledError
+aop	type UnhandledError struct
 aop/aoptest	func Run(ctx context.Context, aspect aop.Aspect, opts ...Option) error
 aop/aoptest	func WithAnnotation[A any](value A) Option
 aop/aoptest	func WithArg[T any](name string, ptr *T) Option
@@ -40,39 +53,6 @@ aop/aoptest	func WithProceed(fn func(context.Context) error) Option
 aop/aoptest	func WithReceiver(recv any) Option
 aop/aoptest	func WithResult[T any](index int, ptr *T) Option
 aop/aoptest	type Option func(*config)
-aop/runtime	field Meta.HasContext bool
-aop/runtime	field Meta.HasError bool
-aop/runtime	field Meta.Method string
-aop/runtime	field Meta.Package string
-aop/runtime	field Meta.Receiver string
-aop/runtime	field UnhandledError.Err error
-aop/runtime	field UnhandledError.Meta Meta
-aop/runtime	func (Frame).Close()
-aop/runtime	func (Frame).Point() Point
-aop/runtime	func (Point).Meta() Meta
-aop/runtime	func (Point).Proceed() error
-aop/runtime	func (Point).ProceedContext(ctx context.Context) error
-aop/runtime	func (UnhandledError).Error() string
-aop/runtime	func (UnhandledError).Unwrap() error
-aop/runtime	func Ann[A any](value A) Slot
-aop/runtime	func Annotation[A any](p Point) (A, bool)
-aop/runtime	func Arg[T any](p Point, name string) T
-aop/runtime	func Background() GeneratedContext
-aop/runtime	func Input[T any](name string, ptr *T) Slot
-aop/runtime	func Output[T any](index int, ptr *T) Slot
-aop/runtime	func Receiver[T any](p Point) T
-aop/runtime	func Result[T any](p Point, index []int) (T, bool)
-aop/runtime	func SetArg[T any](p Point, name string, value T)
-aop/runtime	func SetResult[T any](p Point, value T, index []int)
-aop/runtime	func Start(meta *Meta, written []bool, call func() error, slots ...Slot) Frame
-aop/runtime	func StartContext(meta *Meta, recv any, written []bool, ctx *context.Context, call func(context.Context) error, slots ...Slot) Frame
-aop/runtime	func StartFull(meta *Meta, recv any, written []bool, call func() error, ctx context.Context, callCtx func(context.Context) error, slots ...Slot) Frame
-aop/runtime	type Frame struct
-aop/runtime	type GeneratedContext = context.Context
-aop/runtime	type Meta struct
-aop/runtime	type Point struct
-aop/runtime	type Slot struct
-aop/runtime	type UnhandledError struct
 aspect	field Rule.Advice Around[In, Out]
 aspect	field Rule.Methods []string
 aspect	field Rule.Priority int

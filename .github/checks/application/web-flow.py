@@ -9,6 +9,9 @@ import select
 import subprocess
 from urllib.parse import urlencode
 
+# Go's http.StatusText still uses the older phrases for these two codes.
+STATUS_TEXT = {**http.client.responses, 413: "Request Entity Too Large", 422: "Unprocessable Entity"}
+
 reader, writer = secrets.token_hex(32), secrets.token_hex(32)
 temp = Path("uploads").resolve()
 temp.mkdir()
@@ -66,7 +69,7 @@ def call(method, path, status, token=None, body=None, kind="application/json"):
         check(res.getheader("Content-Type") == "application/json", "non-JSON response")
         value = json.loads(data)
         if status >= 400:
-            check(value["status"] == status and value["message"] == http.client.responses[status],
+            check(value["status"] == status and value["message"] == STATUS_TEXT[status],
                   f"unexpected error envelope for {status}")
         return res.headers, value
     finally:

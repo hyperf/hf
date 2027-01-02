@@ -1,0 +1,35 @@
+package aop
+
+import (
+	"context"
+
+	"github.com/hyperf/hf/aop/internal/runtime"
+)
+
+type HF_AOP_Bridge_Context = context.Context
+
+func HF_AOP_Bridge_Background() context.Context { return context.Background() }
+
+func HF_AOP_Bridge_Input[T any](name string, ptr *T) runtime.Slot {
+	return runtime.Input(name, ptr)
+}
+
+func HF_AOP_Bridge_Output[T any](index int, ptr *T) runtime.Slot {
+	return runtime.Output(index, ptr)
+}
+
+func HF_AOP_Bridge_Ann[T any](value T) runtime.Slot {
+	return runtime.Ann(value)
+}
+
+func HF_AOP_Bridge_Start(meta *Meta, written []bool, call func() error, slots ...runtime.Slot) runtime.Frame {
+	return runtime.Start((*runtime.Meta)(meta), written, call, slots...)
+}
+
+func HF_AOP_Bridge_StartFull(meta *Meta, recv any, written []bool, call func() error, ctx context.Context, callCtx func(context.Context) error, slots ...runtime.Slot) runtime.Frame {
+	return runtime.StartFull((*runtime.Meta)(meta), recv, written, call, ctx, callCtx, slots...)
+}
+
+func HF_AOP_Bridge_StartContext(meta *Meta, recv any, written []bool, ctx *context.Context, call func(context.Context) error, slots ...runtime.Slot) runtime.Frame {
+	return runtime.StartContext((*runtime.Meta)(meta), recv, written, ctx, call, slots...)
+}

@@ -68,7 +68,7 @@ func TestProjectPrivateInputs(t *testing.T) {
 		t.Helper()
 		t.Setenv("HF_CONFIG_DIR", profile)
 		t.Setenv("HF_SECRETS_DIR", secrets)
-		files, err := devInputs(root, root)
+		files, err := devInputs(root)
 		planMust(t, err)
 		if _, ok := files[filepath.Join(root, "profiles/fixture.json")]; !ok {
 			t.Fatal("selected profile was not watched")
@@ -153,7 +153,7 @@ func TestProfileSymlinkParent(t *testing.T) {
 	if values["selected"] != "sibling" {
 		t.Fatal("loaded the wrong profile")
 	}
-	files, err := devInputs(root, root)
+	files, err := devInputs(root)
 	planMust(t, err)
 	if _, ok := files[filepath.Join(parent, "profiles/local.json")]; !ok {
 		t.Fatal("cleaning the relative path before following the link picked the wrong profile")

@@ -26,7 +26,7 @@ func TestFrameContinuations(t *testing.T) {
 	} {
 		w := wrapper{generator: &generator{}, rt: "rt", receiver: "recv", ctx: "ctx", metaName: "meta"}
 		w.start(tc.h, "frame", "next", "out")
-		if got, want := w.body.String(), "frame := rt."+tc.want+"\ndefer frame.Close()\n"; got != want {
+		if got, want := w.body.String(), "frame := rt."+bridgePrefix+tc.want+"\ndefer frame.Close()\n"; got != want {
 			t.Errorf("got %q, want %q", got, want)
 		}
 	}
@@ -42,8 +42,8 @@ func TestFrameContinuations(t *testing.T) {
 		recv string
 		want string
 	}{
-		{"ctx_method", ctxSig, "recv", "StartContext(&meta, recv, out.written[:], &ctx, next, rt.Input(\"ctx\", &arg0))"},
-		{"ctx_func", ctxSig, "", "StartContext(&meta, nil, out.written[:], &ctx, next, rt.Input(\"ctx\", &arg0))"},
+		{"ctx_method", ctxSig, "recv", "StartContext(&meta, recv, out.written[:], &ctx, next, rt.HF_AOP_Bridge_Input(\"ctx\", &arg0))"},
+		{"ctx_func", ctxSig, "", "StartContext(&meta, nil, out.written[:], &ctx, next, rt.HF_AOP_Bridge_Input(\"ctx\", &arg0))"},
 		{"plain_method", plainSig, "recv", "StartFull(&meta, recv, out.written[:], nil, ctx, next)"},
 		{"plain_func", plainSig, "", "StartFull(&meta, nil, out.written[:], nil, ctx, next)"},
 	} {
@@ -58,7 +58,7 @@ func TestFrameContinuations(t *testing.T) {
 				metaName:  "meta",
 			}
 			w.start(hook{dynamic: true, dynamicReason: "ext.Log"}, "frame", "next", "out")
-			if got, want := w.body.String(), "frame := rt."+tc.want+"\ndefer frame.Close()\n"; got != want {
+			if got, want := w.body.String(), "frame := rt."+bridgePrefix+tc.want+"\ndefer frame.Close()\n"; got != want {
 				t.Errorf("got %q, want %q", got, want)
 			}
 		})
@@ -101,6 +101,9 @@ func TestGeneratedWrappers(t *testing.T) {
 	out, err := run("aop", "preview", ".", "user.ReadA")
 	if err != nil || !strings.Contains(out, ".Double[int](") || !strings.Contains(out, ".Process(") || strings.Contains(out, ".Weave(") {
 		t.Fatalf("expected static calls, got %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "."+bridgePrefix+"Start") || strings.Contains(out, RuntimePath+"/") {
+		t.Fatalf("wrappers must access the runtime through aop:\n%s", out)
 	}
 	for _, tc := range []struct{ field, expr, want string }{
 		{"var p *ordered", "a.WithAspect(p)", "nil aspect p"},

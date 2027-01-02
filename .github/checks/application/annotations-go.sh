@@ -34,7 +34,7 @@ core = {
     "weaving": ["TestM20RuleCalls", "TestM20RuleValidation"],
     "aspect": ["TestShortCircuit", "TestM15InvokeOnce", "TestM15ConcurrentNext"],
     "aop": ["TestRequireWithoutWeaving", "TestFuncProcess", "TestPointAccessors"],
-    "aop/runtime": ["TestFrameLifetime", "TestContextRetry", "TestNestedAttempts", "TestUnhandledError", "TestLazyAnnotation"],
+    "aop/internal/runtime": ["TestFrameLifetime", "TestContextRetry", "TestNestedAttempts", "TestUnhandledError", "TestLazyAnnotation"],
     "internal/aopcompiler": ["TestAnnotationRules"],
 }
 redis = {

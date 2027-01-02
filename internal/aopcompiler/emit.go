@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	"go/format"
 	"go/printer"
+	"go/token"
 	"go/types"
 	"go/version"
 	"os"
@@ -14,40 +15,61 @@ import (
 	"strings"
 )
 
+// keepAliveExpr wraps a cross-package Weave expression in an uninvoked closure
+// so its imports remain used without re-running constructors in the declaring package.
+func keepAliveExpr(expr ast.Expr) ast.Expr {
+	return &ast.FuncLit{
+		Type: &ast.FuncType{Params: &ast.FieldList{}},
+		Body: &ast.BlockStmt{List: []ast.Stmt{
+			&ast.AssignStmt{Lhs: []ast.Expr{ast.NewIdent("_")}, Tok: token.ASSIGN, Rhs: []ast.Expr{expr}},
+		}},
+	}
+}
+
 // Only compiler inputs are rewritten. The extracted bodies stay in their
 // original files so their imports, line numbers and local names still apply.
-func (u *unit) emit(dir string, args *[]string, targets []target) error {
-	data, _, err := u.entries(targets)
-	if err != nil {
-		return err
+func (u *unit) emit(dir string, args *[]string, targets []target, needEntries bool) error {
+	var data []byte
+	if needEntries {
+		var err error
+		data, _, err = u.entries(targets)
+		if err != nil {
+			return err
+		}
 	}
 	for _, src := range u.files {
 		changed := slices.ContainsFunc(targets, func(t target) bool { return t.file == src })
 		// Match by declaration identity. Rewriting a trailing typed Require
 		// adds a positionless literal and can change the file's End().
 		for spec, outer := range bindingCalls(src.syntax) {
-			if inners, ok := u.required[spec]; ok {
-				// Keep the original qualifier and any declared type expression live.
-				typ := spec.Type
+			inners, required := u.required[spec]
+			if !required && u.crossWeaves[outer] == nil {
+				continue
+			}
+			changed = true
+			spec.Names, spec.Values = nil, nil
+			keep := func(expr ast.Expr) {
+				spec.Names = append(spec.Names, ast.NewIdent("_"))
+				spec.Values = append(spec.Values, expr)
+			}
+			if required {
+				keep(outer.Fun)
+			} else {
+				inners = []*ast.CallExpr{outer}
+			}
+			for _, inner := range inners {
+				if u.crossWeaves[inner] != nil {
+					keep(keepAliveExpr(inner))
+				} else {
+					keep(inner)
+				}
+			}
+			if spec.Type != nil {
+				keep(&ast.FuncLit{
+					Type: &ast.FuncType{Params: &ast.FieldList{List: []*ast.Field{{Type: spec.Type}}}},
+					Body: &ast.BlockStmt{},
+				})
 				spec.Type = nil
-				n := 1 + len(inners)
-				if typ != nil {
-					n++
-				}
-				spec.Names = make([]*ast.Ident, n)
-				spec.Values = make([]ast.Expr, n)
-				spec.Names[0], spec.Values[0] = ast.NewIdent("_"), outer.Fun
-				for i, inner := range inners {
-					spec.Names[i+1], spec.Values[i+1] = ast.NewIdent("_"), inner
-				}
-				if typ != nil {
-					spec.Names[n-1] = ast.NewIdent("_")
-					spec.Values[n-1] = &ast.FuncLit{
-						Type: &ast.FuncType{Params: &ast.FieldList{List: []*ast.Field{{Type: typ}}}},
-						Body: &ast.BlockStmt{},
-					}
-				}
-				changed = true
 			}
 		}
 		if !u.hoist(src, &data) && !changed {
@@ -63,6 +85,9 @@ func (u *unit) emit(dir string, args *[]string, targets []target) error {
 			return err
 		}
 		(*args)[src.index] = path
+	}
+	if !needEntries {
+		return nil
 	}
 	path := filepath.Join(dir, "hf_entries.go")
 	if err := os.WriteFile(path, data, 0600); err != nil {
@@ -97,7 +122,7 @@ func (u *unit) entries(targets []target) ([]byte, []*provider, error) {
 		g.line("func %slazy[R interface{}](f func() R) func() R { return f }", g.prefix)
 	}
 	if g.needLazyMeta {
-		rt := g.importAs(RuntimePath + "/runtime")
+		rt := g.importAs(RuntimePath)
 		g.line("func %slazyMeta[R interface{}](f func(%s.Meta) R, m %s.Meta) func() R { return func() R { return f(m) } }", g.prefix, rt, rt)
 	}
 	var file bytes.Buffer

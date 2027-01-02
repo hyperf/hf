@@ -18,7 +18,7 @@ import (
 // Sync puts one comment block at the end of each active target file.
 // A separate group leaves doc comments, source lines and directives in place.
 func Sync(dir, pattern, mode string, flags []string) error {
-	o, err := NewOverlay(dir, flags, pattern)
+	o, err := diagnosticOverlay(dir, flags, "", []string{pattern})
 	if err != nil {
 		return err
 	}
@@ -27,7 +27,7 @@ func Sync(dir, pattern, mode string, flags []string) error {
 	if err != nil {
 		return err
 	}
-	pkgs, err := listPackages(dir, flags, pattern)
+	pkgs, err := o.packages(dir, flags, []string{pattern})
 	if err != nil {
 		return err
 	}

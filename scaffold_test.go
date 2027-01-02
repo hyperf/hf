@@ -42,7 +42,7 @@ func TestRuntimePackageLayout(t *testing.T) {
 			} else if !os.IsNotExist(cacheErr) {
 				t.Errorf("%s: unexpected cache package: %v", opts.Preset, cacheErr)
 			}
-			for _, pkg := range []string{"hftest", "hftest/factory", "hftest/fake", "database/transaction", "cache/lru", "internal/configpath", "config/provider", "aop", "aop/runtime", "aop/aoptest"} {
+			for _, pkg := range []string{"hftest", "hftest/factory", "hftest/fake", "database/transaction", "cache/lru", "internal/configpath", "config/provider", "aop", "aop/internal/runtime", "aop/aoptest"} {
 				files, err := filepath.Glob(filepath.Join(root, "framework", pkg, "*.go"))
 				if err != nil {
 					t.Fatal(err)

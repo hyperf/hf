@@ -129,12 +129,12 @@ var _ = a.Require(a.Weave(Run, a.WithAspect(a.Func(trace))))
 		t.Fatal(err)
 	}
 	for _, tc := range []struct{ target, want string }{
-		{"Log", "cannot defer Log"},
-		{"Read[*Mark]", "cannot verify helper body"},
+		{"observer.Log", "cannot defer Log"},
+		{"observer.Read[*observer.Mark]", "cannot verify helper body"},
 	} {
-		writeOverlayFile(t, filepath.Join(dir, ".hf/aop/example.org/observer/bind.go"), `package observer
-import a "github.com/hyperf/hf/aop"
-var _ = a.Require(a.Weave(`+tc.target+`, a.WithAnnotation(Mark{})))
+		writeOverlayFile(t, filepath.Join(dir, "bind_observer.go"), `package sample
+import (a "github.com/hyperf/hf/aop"; "example.org/observer")
+var _ = a.Require(a.Weave(`+tc.target+`, a.WithAnnotation(observer.Mark{})))
 `)
 		if _, err := inspectPlans(dir, nil, "."); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Fatalf("external binding on %s: want %q, got %v", tc.target, tc.want, err)

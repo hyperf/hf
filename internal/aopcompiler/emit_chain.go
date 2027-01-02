@@ -17,7 +17,7 @@ func (w *wrapper) chain() {
 		}
 		return
 	}
-	w.rt = w.importAs(RuntimePath + "/runtime")
+	w.rt = w.importAs(RuntimePath)
 	var receiver string
 	if r := w.sig.Recv(); r != nil {
 		receiver = types.TypeString(r.Type(), types.RelativeTo(w.u.pkg))
@@ -28,7 +28,7 @@ func (w *wrapper) chain() {
 		w.ctx = w.args[0]
 	} else {
 		w.ctx = w.prefix + "ctx"
-		w.line("%s := %s.Background()", w.ctx, w.rt)
+		w.line("%s := %s()", w.ctx, w.bridge("Background"))
 	}
 
 	w.line("type %sresults struct {", w.prefix)
@@ -71,7 +71,7 @@ func (w *wrapper) layer(i int, out string) {
 	next, frame, err := w.prefix+"proceed", w.prefix+"frame", w.prefix+"err"
 	var param string
 	if h.proceedContext || h.dynamic {
-		param = w.ctx + " " + w.rt + ".GeneratedContext"
+		param = w.ctx + " " + w.rt + "." + bridgeContext
 	}
 	w.line("%s := func(%s) error {", next, param)
 	w.line("%s = %sresults{}", out, w.prefix)
@@ -94,7 +94,7 @@ func (w *wrapper) layer(i int, out string) {
 	w.line("return %s", err)
 	w.line("}")
 	w.start(h, frame, next, out)
-	call := fmt.Sprintf("%s(%s, %s.Point())", w.aspect(h), w.ctx, frame)
+	call := fmt.Sprintf("%s(%s, %s.Point(%s.Point()))", w.aspect(h), w.ctx, w.rt, frame)
 	if i > 0 {
 		w.line("return %s", call)
 		return
@@ -178,30 +178,32 @@ func (t *target) boundAnnotations(h hook) []*annotation {
 	return h.reads
 }
 
+func (w *wrapper) bridge(name string) string { return w.rt + "." + bridgePrefix + name }
+
 func (w *wrapper) start(h hook, frame, next, out string) {
 	start, args := w.frameConstructor(h, next, out)
 	if h.dynamic {
 		for i := range w.sig.Params().Len() {
 			if name := w.sig.Params().At(i).Name(); name != "" && name != "_" {
-				args = append(args, fmt.Sprintf("%s.Input(%q, &%s)", w.rt, name, w.args[i]))
+				args = append(args, fmt.Sprintf("%s(%q, &%s)", w.bridge("Input"), name, w.args[i]))
 			}
 		}
 		for i := range businessResults(w.original) {
-			args = append(args, fmt.Sprintf("%s.Output(%d, &%s.v%d)", w.rt, i, out, i))
+			args = append(args, fmt.Sprintf("%s(%d, &%s.v%d)", w.bridge("Output"), i, out, i))
 		}
 	} else {
 		for _, s := range h.slots {
 			if s.name == "" {
-				args = append(args, fmt.Sprintf("%s.Output(%d, &%s.v%d)", w.rt, s.index, out, s.index))
+				args = append(args, fmt.Sprintf("%s(%d, &%s.v%d)", w.bridge("Output"), s.index, out, s.index))
 			} else {
-				args = append(args, fmt.Sprintf("%s.Input(%q, &%s)", w.rt, s.name, w.args[s.index]))
+				args = append(args, fmt.Sprintf("%s(%q, &%s)", w.bridge("Input"), s.name, w.args[s.index]))
 			}
 		}
 	}
 	for _, a := range w.boundAnnotations(h) {
 		args = append(args, w.annotationSlot(a, h.dynamic))
 	}
-	w.line("%s := %s.%s(%s)", frame, w.rt, start, strings.Join(args, ", "))
+	w.line("%s := %s(%s)", frame, w.bridge(start), strings.Join(args, ", "))
 	w.line("defer %s.Close()", frame)
 }
 
@@ -223,18 +225,18 @@ func (w *wrapper) annotationSlot(a *annotation, lazy bool) string {
 		if lazy {
 			if a.withMeta {
 				w.needLazyMeta = true
-				return fmt.Sprintf("%s.Ann(%slazyMeta(%s, %s))", w.rt, w.prefix, fn, w.metaName)
+				return fmt.Sprintf("%s(%slazyMeta(%s, %s))", w.bridge("Ann"), w.prefix, fn, w.metaName)
 			}
 			if a.factory != nil {
-				return fmt.Sprintf("%s.Ann(%s)", w.rt, fn)
+				return fmt.Sprintf("%s(%s)", w.bridge("Ann"), fn)
 			}
 			if _, unnamed := w.u.info.TypeOf(a.value.expr).(*types.Signature); unnamed {
-				return fmt.Sprintf("%s.Ann(%s)", w.rt, fn)
+				return fmt.Sprintf("%s(%s)", w.bridge("Ann"), fn)
 			}
 			w.needLazy = true
-			return fmt.Sprintf("%s.Ann(%slazy(%s))", w.rt, w.prefix, fn)
+			return fmt.Sprintf("%s(%slazy(%s))", w.bridge("Ann"), w.prefix, fn)
 		}
-		return fmt.Sprintf("%s.Ann(%s(%s))", w.rt, fn, arg)
+		return fmt.Sprintf("%s(%s(%s))", w.bridge("Ann"), fn, arg)
 	}
 	if slot, ok := w.static[a]; ok {
 		return slot
@@ -246,7 +248,7 @@ func (w *wrapper) annotationSlot(a *annotation, lazy bool) string {
 	} else {
 		value = a.value.name
 	}
-	fmt.Fprintf(&w.meta, "var %s = %s.Ann(%s)\n", slot, w.rt, value)
+	fmt.Fprintf(&w.meta, "var %s = %s(%s)\n", slot, w.bridge("Ann"), value)
 	w.static[a] = slot
 	return slot
 }

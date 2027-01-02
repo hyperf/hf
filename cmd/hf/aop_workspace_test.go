@@ -7,32 +7,35 @@ import (
 	"testing"
 )
 
-// Required module-local overlays must survive both ambient and explicit
-// go.work discovery, including the artifact actually shipped by hf build.
+// Required module-local and cross-package bindings must survive both ambient
+// and explicit go.work discovery, including the artifact shipped by hf build.
 func TestAOPWorkspaceKeepsRequiredModuleBinding(t *testing.T) {
 	_, bin := buildAOPCLI(t, "hf")
 	dir := t.TempDir()
 	app := filepath.Join(dir, "app")
 	runCmd(t, dir, bin, "new", "--preset", "minimal", app, "example.org/app")
-	writeTestFile(t, app, "main.go", `package main
-func Read(n int) int { return n }
-func main(){ println(Read(2)) }
-`)
-	writeTestFile(t, app, "main_test.go", `package main
-import "testing"
-func TestRequired(t *testing.T) { if n:=Read(2); n!=4 { t.Fatalf("Read(2) = %d, want 4", n) } }
-`)
-	bind := filepath.Join(app, ".hf/aop/example.org/app")
-	if err := os.MkdirAll(bind, 0755); err != nil {
+	if err := os.MkdirAll(filepath.Join(app, "asp"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	writeTestFile(t, bind, "bind.go", `package main
+	if err := os.MkdirAll(filepath.Join(app, "sub"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(app, "asp"), "asp.go", `package asp
 import ("context"; "github.com/hyperf/hf/aop")
-func double(_ context.Context, p aop.Point) error {
+func Double(_ context.Context, p aop.Point) error {
 	aop.SetArg(p, "n", 2*aop.Arg[int](p, "n"))
 	return p.Proceed()
 }
-var _ = aop.Require(aop.Weave(Read, aop.WithAspect(aop.Func(double))))
+`)
+	writeTestFile(t, filepath.Join(app, "sub"), "sub.go", "package sub\nfunc Read(n int) int { return n }\n")
+	writeTestFile(t, app, "main.go", `package main
+import ("example.org/app/asp"; "example.org/app/sub"; "github.com/hyperf/hf/aop")
+var _ = aop.Require(aop.Weave(sub.Read, aop.WithAspect(aop.Func(asp.Double))))
+func main(){ println(sub.Read(2)) }
+`)
+	writeTestFile(t, app, "main_test.go", `package main
+import ("testing"; "example.org/app/sub")
+func TestRequired(t *testing.T) { if n:=sub.Read(2); n!=4 { t.Fatalf("sub.Read(2) = %d, want 4", n) } }
 `)
 	runCmd(t, app, bin, "generate", ".")
 	writeTestFile(t, dir, "go.work", "go 1.26.0\nuse ./app\n")
